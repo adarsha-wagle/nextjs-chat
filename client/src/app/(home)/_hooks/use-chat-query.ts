@@ -1,10 +1,5 @@
-import {
-  useQuery,
-  useMutation,
-  useQueryClient,
-  QueryClient,
-} from "@tanstack/react-query";
-import { IMessage, IConversation, IUser } from "../_shared/chat-type";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { IMessage, IConversation } from "../_shared/chat-type";
 import { useChatContext } from "../_shared/chat-provider";
 
 // Query Keys
@@ -25,9 +20,8 @@ interface SendMessageData {
   replyTo?: IMessage["replyTo"];
 }
 
-interface OptimisticMessage extends IMessage {
+interface IOptimisticMessage extends IMessage {
   tempId: string;
-  status: "sending" | "sent" | "failed";
 }
 
 // Custom hook for chat queries
@@ -66,10 +60,10 @@ export const useChatQuery = () => {
 
   // Send message mutation with optimistic update
   const useSendMessage = (currentUserId: string, participantId: string) => {
+    const tempId = crypto.randomUUID();
     return useMutation({
       mutationFn: async (data: SendMessageData) => {
-        const tempId = `temp-${Date.now()}-${Math.random()}`;
-        const optimisticMessage: OptimisticMessage = {
+        const optimisticMessage: IOptimisticMessage = {
           id: tempId,
           tempId,
           senderId: currentUserId,
@@ -77,7 +71,6 @@ export const useChatQuery = () => {
           content: data.content,
           timestamp: new Date().toISOString(),
           isRead: false,
-          isDelivered: false,
           reactions: [],
           roomId: "general",
           replyTo: data.replyTo,
@@ -104,8 +97,7 @@ export const useChatQuery = () => {
         );
 
         // Create optimistic message
-        const tempId = `temp-${Date.now()}-${Math.random()}`;
-        const optimisticMessage: OptimisticMessage = {
+        const IoptimisticMessage: IOptimisticMessage = {
           id: tempId,
           tempId,
           senderId: currentUserId,
@@ -113,7 +105,6 @@ export const useChatQuery = () => {
           content: data.content,
           timestamp: new Date().toISOString(),
           isRead: false,
-          isDelivered: false,
           reactions: [],
           roomId: "general",
           replyTo: data.replyTo,
@@ -123,7 +114,7 @@ export const useChatQuery = () => {
         // Optimistically update cache
         queryClient.setQueryData<IMessage[]>(
           chatKeys.messages(participantId),
-          (old = []) => [...old, optimisticMessage]
+          (old = []) => [...old, IoptimisticMessage]
         );
 
         // Update conversations cache
@@ -136,7 +127,10 @@ export const useChatQuery = () => {
             if (existingConv) {
               return old.map((conv) =>
                 conv.participantId === participantId
-                  ? { ...conv, messages: [...conv.messages, optimisticMessage] }
+                  ? {
+                      ...conv,
+                      messages: [...conv.messages, IoptimisticMessage],
+                    }
                   : conv
               );
             }
@@ -145,7 +139,7 @@ export const useChatQuery = () => {
               {
                 id: `conv-${Date.now()}`,
                 participantId,
-                messages: [optimisticMessage],
+                messages: [IoptimisticMessage],
                 unreadCount: 0,
               },
             ];
@@ -173,15 +167,13 @@ export const useChatQuery = () => {
       mutationFn: async ({
         tempId,
         serverId,
-        status,
       }: {
         tempId: string;
         serverId: string;
-        status: "sent" | "failed";
       }) => {
-        return { tempId, serverId, status };
+        return { tempId, serverId };
       },
-      onMutate: async ({ tempId, serverId, status }) => {
+      onMutate: async ({ tempId, serverId }) => {
         await queryClient.cancelQueries({
           queryKey: chatKeys.messages(participantId),
         });
@@ -190,13 +182,21 @@ export const useChatQuery = () => {
           chatKeys.messages(participantId),
           (old = []) =>
             old.map((msg) => {
-              const optMsg = msg as OptimisticMessage;
-              if (optMsg.tempId === tempId) {
+              const optMsg = msg as IOptimisticMessage;
+
+              console.log(
+                "checking message equal",
+                optMsg,
+                optMsg.tempId,
+                tempId,
+                optMsg.tempId === tempId
+              );
+
+              if (optMsg.id === tempId) {
                 return {
                   ...msg,
                   id: serverId,
-                  status,
-                  isDelivered: status === "sent",
+                  status: "sent",
                 };
               }
               return msg;
@@ -212,13 +212,11 @@ export const useChatQuery = () => {
                 ? {
                     ...conv,
                     messages: conv.messages.map((msg) => {
-                      const optMsg = msg as OptimisticMessage;
+                      const optMsg = msg as IOptimisticMessage;
                       if (optMsg.tempId === tempId) {
                         return {
                           ...msg,
                           id: serverId,
-                          status,
-                          isDelivered: status === "sent",
                         };
                       }
                       return msg;
@@ -238,7 +236,6 @@ export const useChatQuery = () => {
       onSuccess: (message) => {
         // Determine which conversation this belongs to
         const participantId = message.senderId;
-
         // Add to messages cache
         queryClient.setQueryData<IMessage[]>(
           chatKeys.messages(participantId),

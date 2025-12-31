@@ -39,6 +39,8 @@ export function MessageBubble({
     .filter((r) => r.userId === currentUser.id)
     .map((r) => r.emoji);
 
+  // console.log("message item", message);
+
   return (
     <div
       className={cn(
@@ -132,7 +134,7 @@ export function MessageBubble({
             <>
               {message.isRead ? (
                 <CheckCheck className="h-3.5 w-3.5 text-primary" />
-              ) : message.isDelivered ? (
+              ) : message.status === "sent" ? (
                 <CheckCheck className="h-3.5 w-3.5" />
               ) : (
                 <Check className="h-3.5 w-3.5" />

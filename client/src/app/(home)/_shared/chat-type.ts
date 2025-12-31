@@ -3,7 +3,7 @@ export interface IUser {
   name: string;
   avatar: string;
   status: "online" | "offline";
-  roomId: "general";
+  roomId: string;
   socketId?: string;
   lastSeen?: string;
   joinedAt?: string;
@@ -20,17 +20,19 @@ export interface IReply {
   senderName: string;
 }
 
+export type TMessageStatus = "sending" | "sent" | "failed";
+
 export interface IMessage {
   id: string;
   senderId: string;
-  roomId: "general";
+  receiverId: string;
+  roomId: string;
   content: string;
-  timestamp: string;
+  status: TMessageStatus;
   isRead: boolean;
-  isDelivered: boolean;
   replyTo?: IReply;
   reactions: IReaction[];
-  receiverId: string;
+  timestamp: string;
 }
 
 export interface IConversation {

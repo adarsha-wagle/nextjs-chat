@@ -1,8 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowDown } from "lucide-react";
+import { useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
-import { Button } from "@/components/ui/button";
-import { ScrollArea } from "@/components/ui/scroll-area";
 
 import { MessageInput } from "./message-input";
 import ChatHeader from "./chat-header";
@@ -14,8 +11,6 @@ import { useChatQuery } from "../_hooks/use-chat-query";
 // import { useSocketIO } from "../_shared/use-SocketIo";
 
 export function ChatArea() {
-  const bottomRef = useRef<HTMLDivElement>(null);
-  const [showScrollButton, setShowScrollButton] = useState(false);
   const [replyTo, setReplyTo] = useState<IMessage | null>(null);
   const { selectedUser, socketState } = useChatContext();
 
@@ -35,16 +30,20 @@ export function ChatArea() {
 
   // const { emit } = useSocketIO();
 
-  // Listen form message sent confirmation
+  // Listen for message sent confirmation
   useEffect(() => {
     if (!socketState) return;
     socketState.on("message:sent", (data) => {
       console.log("message sent", data);
+      updateMessageStatusMutation.mutate({
+        tempId: data.tempId,
+        serverId: data.message.id,
+      });
     });
     return () => {
       socketState?.off("message:sent");
     };
-  }, [socketState]);
+  }, [socketState, updateMessageStatusMutation]);
 
   // Listen for incoming message
   useEffect(() => {
@@ -59,22 +58,6 @@ export function ChatArea() {
     };
   }, [socketState, addReceivedMessageMutation]);
 
-  // Auto scroll to bottom on new messages
-  useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, []);
-
-  const handleScroll = (e: React.UIEvent<HTMLDivElement>) => {
-    const target = e.target as HTMLDivElement;
-    const isNearBottom =
-      target.scrollHeight - target.scrollTop - target.clientHeight < 100;
-    setShowScrollButton(!isNearBottom);
-  };
-
-  const scrollToBottom = () => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
-  };
-
   const handleSend = (content: string) => {
     if (!selectedUser?.id) return;
     sendMessageMutation.mutate({
@@ -84,8 +67,6 @@ export function ChatArea() {
     });
     setReplyTo(null);
   };
-
-  // Group messages by sender and time (within 5 minutes)
 
   if (!selectedUser) {
     return (
@@ -111,24 +92,7 @@ export function ChatArea() {
       <ChatHeader selectedUser={selectedUser} />
 
       {/* Messages */}
-      <ScrollArea
-        className="flex-1 relative h-[80vh]"
-        onScrollCapture={handleScroll}
-      >
-        <MessageList messages={messages} />
-
-        {/* Scroll to bottom button */}
-        {showScrollButton && (
-          <Button
-            variant="secondary"
-            size="icon"
-            className="absolute bottom-4 right-4 h-10 w-10 rounded-full shadow-lg animate-fade-in"
-            onClick={scrollToBottom}
-          >
-            <ArrowDown className="h-5 w-5" />
-          </Button>
-        )}
-      </ScrollArea>
+      <MessageList messages={messages} />
 
       {/* Input */}
       <MessageInput

@@ -37,15 +37,15 @@ const storage: IStorage = {
 // Helper functions
 const generateMessageId = () => `msg_${storage.messageIdCounter++}`;
 
-const createMessage = (userId: string, msg: Partial<IMessage>): IMessage => ({
+const createMessage = (userId: string, msg: IMessage): IMessage => ({
   id: generateMessageId(),
   senderId: userId || "",
   content: msg?.content || "",
   reactions: msg?.reactions || [],
   roomId: msg?.roomId || "general",
   timestamp: new Date().toISOString(),
+  status: "sent",
   isRead: false,
-  isDelivered: false,
   replyTo: undefined,
   receiverId: msg?.receiverId || "",
 });
@@ -163,7 +163,7 @@ io.on("connection", (socket) => {
   // Send message
   socket.on(
     "message:send",
-    ({ msg, tempId }: { msg: Partial<IMessage>; tempId: string }) => {
+    ({ msg, tempId }: { msg: IMessage; tempId: string }) => {
       const userId = storage.socketToUserId.get(socket.id);
       if (!userId) {
         console.log("User not found. Please join first.");
@@ -176,8 +176,6 @@ io.on("connection", (socket) => {
         socket.emit("error", { message: "User not found. Please join first." });
         return;
       }
-
-      console.log("room id", msg?.roomId);
 
       let roomId: string = msg?.roomId || "";
       if (!roomId) {
@@ -201,7 +199,10 @@ io.on("connection", (socket) => {
 
       // Send to sender with confirmation
       socket.emit("message:sent", {
-        message,
+        message: {
+          ...message,
+          status: "sent",
+        },
         tempId,
       });
 

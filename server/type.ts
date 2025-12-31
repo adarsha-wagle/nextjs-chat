@@ -15,19 +15,22 @@ export interface IReaction {
   userName: string;
 }
 
+export interface IReply {
+  id: string;
+  content: string;
+  senderName: string;
+}
+type TMessageStatus = "sending" | "sent" | "failed";
+
 export interface IMessage {
   id: string;
   senderId: string;
-  roomId: "general";
-  content: string;
-  timestamp: string;
-  isRead: boolean;
-  isDelivered: boolean;
-  replyTo?: {
-    id: string;
-    content: string;
-    senderName: string;
-  };
-  reactions: IReaction[];
   receiverId: string;
+  roomId: string;
+  content: string;
+  status: TMessageStatus;
+  isRead: boolean;
+  replyTo?: IReply;
+  reactions: IReaction[];
+  timestamp: string;
 }

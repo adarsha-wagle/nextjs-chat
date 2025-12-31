@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { conversations as initialConversations } from "../_shared/data";
 import { cn, getLocalTime } from "@/lib/utils";
 
@@ -8,6 +8,9 @@ import { IConversation, IMessage } from "../_shared/chat-type";
 import { currentUser } from "../_shared/data";
 import { useChatContext } from "../_shared/chat-provider";
 import { useChatQuery } from "../_hooks/use-chat-query";
+import { Button } from "@/components/ui/button";
+import { ArrowDown } from "lucide-react";
+import { ScrollArea } from "@/components/ui/scroll-area";
 
 //  if there is no conversation or it is first time then show some message to send message
 
@@ -20,6 +23,7 @@ function MessageList({ messages }: TMessageListProps) {
   const scrollAreaRef = useRef<HTMLDivElement>(null);
   const [replyTo, setReplyTo] = useState<IMessage | null>(null);
   const [isTyping, setIsTyping] = useState<boolean>(false);
+  const [showScrollButton, setShowScrollButton] = useState<boolean>(false);
 
   const { selectedUser } = useChatContext();
   const chatQuery = useChatQuery();
@@ -35,6 +39,14 @@ function MessageList({ messages }: TMessageListProps) {
     },
     [reactToMessageMutation]
   );
+
+  const scrollToBottom = useCallback(() => {
+    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, []);
+
+  useEffect(() => {
+    scrollToBottom();
+  }, [messages.length]);
 
   const handleReply = (message: IMessage) => {
     setReplyTo(message);
@@ -69,58 +81,79 @@ function MessageList({ messages }: TMessageListProps) {
     return groups;
   };
 
+  const handleScroll = (e: React.UIEvent<HTMLDivElement>) => {
+    const target = e.target as HTMLDivElement;
+    const isNearBottom =
+      target.scrollHeight - target.scrollTop - target.clientHeight < 100;
+    setShowScrollButton(!isNearBottom);
+  };
+
   const messageGroups = groupMessages(messages);
 
   return (
-    <div ref={scrollAreaRef} className="py-4">
-      {messageGroups.map((group, groupIndex) => (
-        <div key={groupIndex}>
-          <div className="flex items-center justify-center py-4">
-            <span className="rounded-full bg-muted px-3 py-1 text-xs text-muted-foreground">
-              {group.date}
-            </span>
-          </div>
+    <ScrollArea
+      className="flex-1 relative h-[80vh]"
+      onScrollCapture={handleScroll}
+    >
+      <div ref={scrollAreaRef} className="py-4">
+        {messageGroups.map((group, groupIndex) => (
+          <div key={groupIndex}>
+            <div className="flex items-center justify-center py-4">
+              <span className="rounded-full bg-muted px-3 py-1 text-xs text-muted-foreground">
+                {group.date}
+              </span>
+            </div>
 
-          <div className="space-y-3">
-            {group.messages.map((message, messageIndex) => (
-              <div
-                key={message.id}
-                className={cn(
-                  "animate-fade-in",
-                  Object.keys(
-                    message.reactions.reduce((acc, r) => {
-                      acc[r.emoji] = true;
-                      return acc;
-                    }, {} as Record<string, boolean>)
-                  ).length > 0 && "mb-4"
-                )}
-              >
-                <MessageBubble
-                  message={message}
-                  isOwn={message.senderId === currentUser.id}
-                  showAvatar={shouldShowAvatar(group.messages, messageIndex)}
-                  senderName={
-                    message.senderId === currentUser.id
-                      ? "You"
-                      : selectedUser?.name || ""
-                  }
-                  senderAvatar={
-                    message.senderId === currentUser.id
-                      ? currentUser.avatar
-                      : selectedUser?.avatar || ""
-                  }
-                  onReply={handleReply}
-                  onReact={handleReact}
-                />
-              </div>
-            ))}
+            <div className="space-y-3">
+              {group.messages.map((message, messageIndex) => (
+                <div
+                  key={message.id}
+                  className={cn(
+                    "animate-fade-in",
+                    Object.keys(
+                      message.reactions.reduce((acc, r) => {
+                        acc[r.emoji] = true;
+                        return acc;
+                      }, {} as Record<string, boolean>)
+                    ).length > 0 && "mb-4"
+                  )}
+                >
+                  <MessageBubble
+                    message={message}
+                    isOwn={message.senderId === currentUser.id}
+                    showAvatar={shouldShowAvatar(group.messages, messageIndex)}
+                    senderName={
+                      message.senderId === currentUser.id
+                        ? "You"
+                        : selectedUser?.name || ""
+                    }
+                    senderAvatar={
+                      message.senderId === currentUser.id
+                        ? currentUser.avatar
+                        : selectedUser?.avatar || ""
+                    }
+                    onReply={handleReply}
+                    onReact={handleReact}
+                  />
+                </div>
+              ))}
+            </div>
           </div>
-        </div>
-      ))}
-
-      {isTyping && <TypingIndicator userName={selectedUser?.name || ""} />}
-      <div ref={bottomRef} />
-    </div>
+        ))}
+        {showScrollButton && (
+          <Button
+            variant="secondary"
+            size="icon"
+            className="absolute bottom-4 right-4 h-10 w-10 rounded-full shadow-lg animate-fade-in"
+            onClick={scrollToBottom}
+          >
+            <ArrowDown className="h-5 w-5" />
+          </Button>
+        )}
+        {isTyping && <TypingIndicator userName={selectedUser?.name || ""} />}
+        <div ref={bottomRef} />
+      </div>
+    </ScrollArea>
   );
 }
 
