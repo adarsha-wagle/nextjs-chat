@@ -71,7 +71,7 @@ export function MessageInput({
   };
 
   return (
-    <div className="border-t border-border bg-card p-4">
+    <>
       {/* Reply preview */}
       {replyTo && (
         <div className="mb-3 flex items-center justify-between rounded-lg bg-muted px-3 py-2 animate-fade-in">
@@ -117,6 +117,6 @@ export function MessageInput({
           <Send className="h-5 w-5" />
         </Button>
       </div>
-    </div>
+    </>
   );
 }

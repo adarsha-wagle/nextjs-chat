@@ -25,14 +25,14 @@ function ChatHeader({ selectedUser }: TChatHeaderProps) {
 
   return (
     <div className="flex items-center gap-3 border-b border-border px-4 py-3">
-      {/* Sidebar Toggle Button */}
+      {/* Sidebar Toggle Button for desktop */}
       <Button
         variant="ghost"
         size="icon"
-        className="shrink-0 "
+        className="shrink-0"
         onClick={toggleSidebar}
       >
-        <Menu className="h-5 w-5" />
+        <Menu className="size-5" />
       </Button>
       <Avatar className="h-10 w-10">
         <AvatarImage src={selectedUser.avatar} alt={selectedUser.name} />

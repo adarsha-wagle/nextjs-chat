@@ -1,409 +1,289 @@
-import express from "express";
-import http from "http";
-import { Server } from "socket.io";
+import express, { Application, Request, Response } from "express";
+import http, { Server as HTTPServer } from "http";
+import { Server, Socket } from "socket.io";
 import cors from "cors";
+import { IUser, IMessage, IStorage } from "./type";
 
-import { IUser, IMessage } from "./type";
+class ChatServer {
+  public app: Application;
+  public server: HTTPServer;
+  public io: Server;
 
-const app = express();
-app.use(cors());
-app.use(express.json());
-
-const server = http.createServer(app);
-const io = new Server(server, {
-  cors: {
-    origin: "*",
-    methods: ["GET", "POST"],
-  },
-});
-
-interface IStorage {
-  messages: IMessage[];
-  users: Map<string, IUser>;
-  socketToUserId: Map<string, string>;
-  typingUsers: Set<string>;
-  messageIdCounter: number;
-}
-
-// In-memory storage
-const storage: IStorage = {
-  messages: [],
-  users: new Map(),
-  socketToUserId: new Map(),
-  typingUsers: new Set(),
-  messageIdCounter: 1,
-};
-
-// Helper functions
-const generateMessageId = () => `msg_${storage.messageIdCounter++}`;
-
-const createMessage = (userId: string, msg: IMessage): IMessage => ({
-  id: generateMessageId(),
-  senderId: userId || "",
-  content: msg?.content || "",
-  reactions: msg?.reactions || [],
-  roomId: msg?.roomId || "general",
-  timestamp: new Date().toISOString(),
-  status: "sent",
-  isRead: false,
-  replyTo: undefined,
-  receiverId: msg?.receiverId || "",
-});
-
-const getMessageHistory = (
-  roomId: string = "general",
-  page: number = 1,
-  limit: number = 50
-) => {
-  const roomMessages = storage.messages.filter((msg) => msg.roomId === roomId);
-  const total = roomMessages.length;
-  const startIndex = Math.max(0, total - page * limit);
-  const endIndex = total - (page - 1) * limit;
-
-  return {
-    messages: roomMessages.slice(startIndex, endIndex),
-    hasMore: startIndex > 0,
-    total,
-    page,
-    limit,
+  private storage: IStorage = {
+    messages: [],
+    users: new Map(),
+    socketToUserId: new Map(),
+    typingUsers: new Set(),
+    messageIdCounter: 1,
   };
-};
 
-const asString = (value: unknown): string | undefined => {
-  if (typeof value === "string") return value;
-  if (Array.isArray(value)) return value[0];
-  return undefined;
-};
+  constructor(private port: number = 5000) {
+    this.app = express();
+    this.server = http.createServer(this.app);
+    this.io = new Server(this.server, {
+      cors: { origin: "*", methods: ["GET", "POST"] },
+    });
 
-const asNumber = (value: unknown, fallback: number): number => {
-  const n = Number(asString(value));
-  return Number.isFinite(n) ? n : fallback;
-};
+    this.configureMiddleware();
+    this.configureRoutes();
+    this.configureSocket();
+  }
 
-const getRandomName = (): string => {
-  return `user-${Math.floor(Math.random() * 10000)}`;
-};
+  private configureMiddleware() {
+    this.app.use(cors());
+    this.app.use(express.json());
+  }
 
-const getRandomAvatar = (): string => {
-  return `https://api.dicebear.com/7.x/avataaars/svg?seed=${crypto.randomUUID()}`;
-};
+  private configureRoutes() {
+    this.app.get("/health", (_req: Request, res: Response) =>
+      res.json({ status: "ok", timestamp: new Date().toISOString() })
+    );
 
-const getOnlineUsersExceptMe = (roomId: string, currentUserId: string) => {
-  return Array.from(storage.users.values()).filter(
-    (user) => user.roomId === roomId && user.id !== currentUserId
-  );
-};
+    this.app.get("/api/messages", (req: Request, res: Response) => {
+      const roomId = this.asString(req.query.roomId) ?? "general";
+      const page = this.asNumber(req.query.page, 1);
+      const limit = this.asNumber(req.query.limit, 50);
+      res.json(this.getMessageHistory(roomId, page, limit));
+    });
 
-const getOnlineUsers = (roomId: string) => {
-  return Array.from(storage.users.values()).filter(
-    (user) => user.roomId === roomId
-  );
-};
+    this.app.get("/api/stats", (_req: Request, res: Response) => {
+      res.json({
+        totalMessages: this.storage.messages.length,
+        onlineUsers: this.storage.users.size,
+        typingUsers: this.storage.typingUsers.size,
+      });
+    });
 
-const markUserOfflineAndUpdateUsers = (userId: string): IUser[] => {
-  const onlineUsers = Array.from(storage.users.values()).map((u) => {
-    if (u.id === userId) {
-      u.status = "offline";
-      u.lastSeen = new Date().toISOString();
-      return u;
-    } else {
-      return u;
-    }
-  });
+    this.app.delete("/api/messages", (_req: Request, res: Response) => {
+      this.storage.messages = [];
+      this.storage.messageIdCounter = 1;
+      res.json({ message: "All messages cleared" });
+    });
+  }
 
-  return onlineUsers;
-};
+  private configureSocket() {
+    this.io.on("connection", (socket: Socket) => {
+      console.log(`User connected: ${socket.id}`);
 
-const getUserById = (userId: string) => storage.users.get(userId);
+      socket.on("user:join", ({ user }: { user: Partial<IUser> }) =>
+        this.handleUserJoin(socket, user)
+      );
 
-// Socket.IO event handlers
-io.on("connection", (socket) => {
-  console.log(`User connected: ${socket.id}`);
+      socket.on(
+        "message:send",
+        ({ msg, tempId }: { msg: IMessage; tempId: string }) =>
+          this.handleMessageSend(socket, msg, tempId)
+      );
 
-  // User joins the chat
-  socket.on("user:join", ({ user }: { user: Partial<IUser> }) => {
+      socket.on("typing:start", ({ receiverId }) =>
+        this.handleTyping(socket, receiverId, true)
+      );
+      socket.on("typing:stop", ({ receiverId }) =>
+        this.handleTyping(socket, receiverId, false)
+      );
+
+      socket.on("message:read", ({ messageId, roomId }) =>
+        this.handleMessageRead(socket, messageId, roomId)
+      );
+
+      socket.on("messages:read", ({ messageIds, roomId }) =>
+        this.handleMessagesRead(socket, messageIds, roomId)
+      );
+
+      socket.on("disconnect", () => this.handleDisconnect(socket));
+      socket.on("error", (err) => console.error("Socket error:", err));
+    });
+  }
+
+  private handleUserJoin(socket: Socket, user: Partial<IUser>) {
     const roomId = user.roomId || "general";
-
     const currUser: IUser = {
       id: user.id || socket.id,
-      avatar: user.avatar || getRandomAvatar(),
+      name: user.name || this.getRandomName(),
+      avatar: user.avatar || this.getRandomAvatar(),
       socketId: socket.id,
-      name: user.name || getRandomName(),
-      roomId: user.roomId || "general",
-      joinedAt: new Date().toISOString(),
+      roomId,
       status: "online",
+      joinedAt: new Date().toISOString(),
     };
 
-    // Save in memory
-    console.log("saving in");
-    storage.users.set(currUser.id, currUser);
-    storage.socketToUserId.set(socket.id, currUser.id);
-
-    // Join Socket.IO room
+    this.storage.users.set(currUser.id, currUser);
+    this.storage.socketToUserId.set(socket.id, currUser.id);
     socket.join(roomId);
 
-    // 1️⃣ Send to the joining user
     socket.emit("user:joined", {
       user: currUser,
-      onlineUsers: getOnlineUsers(roomId),
+      onlineUsers: this.getOnlineUsers(roomId),
     });
+    socket
+      .to(roomId)
+      .emit("user:online", { onlineUsers: this.getOnlineUsers(roomId) });
+  }
 
-    // 2️⃣ Notify other users in the same room
-    socket.to(roomId).emit("user:online", {
-      onlineUsers: getOnlineUsers(roomId),
-    });
-  });
-
-  // Load message history
-  // socket.on("messages:load", ({ roomId = "general", page = 1, limit = 50 }) => {
-  //   const history = getMessageHistory(roomId, page, limit);
-  //   socket.emit("messages:history", history);
-  // });
-
-  // Send message
-  socket.on(
-    "message:send",
-    ({ msg, tempId }: { msg: IMessage; tempId: string }) => {
-      const userId = storage.socketToUserId.get(socket.id);
-      if (!userId) {
-        console.log("User not found. Please join first.");
-        return;
-      }
-
-      const user = getUserById(userId);
-
-      if (!user) {
-        socket.emit("error", { message: "User not found. Please join first." });
-        return;
-      }
-
-      let roomId: string = msg?.roomId || "";
-      if (!roomId) {
-        if (msg?.receiverId) {
-          roomId = [user.id, msg.receiverId].sort().join("-");
-          socket.join(roomId);
-          const receiverSocketId = storage.users.get(msg.receiverId)?.socketId;
-          console.log("receiver socket id", receiverSocketId);
-          if (receiverSocketId) {
-            io.sockets.sockets.get(receiverSocketId)?.join(roomId);
-          }
-        } else {
-          roomId = user.roomId;
-        }
-      }
-
-      const message = createMessage(userId, msg);
-      storage.messages.push(message);
-
-      console.log("sending message from server", message);
-
-      // Send to sender with confirmation
-      socket.emit("message:sent", {
-        message: {
-          ...message,
-          status: "sent",
-        },
-        tempId,
-      });
-
-      // Broadcast to others in room
-      socket.to(roomId).emit("message:received", { message });
-
-      console.log(`Message from ${user.name}: ${msg?.content}`);
-    }
-  );
-
-  // Typing indicator
-  socket.on("typing:start", ({ receiverId }) => {
-    const userId = storage.socketToUserId.get(socket.id);
+  private handleMessageSend(socket: Socket, msg: IMessage, tempId: string) {
+    const userId = this.storage.socketToUserId.get(socket.id);
     if (!userId) return;
 
-    const user = getUserById(userId);
+    const user = this.storage.users.get(userId);
     if (!user) return;
 
-    const privateRoomId = [userId, receiverId].sort().join("-");
-    console.log("started typing, room id", privateRoomId);
-    socket.join(privateRoomId);
-    const receiverSocketId = storage.users.get(receiverId)?.socketId;
-    if (receiverSocketId) {
-      io.sockets.sockets.get(receiverSocketId)?.join(privateRoomId);
+    let roomId: string = msg.roomId || user.roomId;
+    if (!roomId && msg.receiverId) {
+      roomId = [user.id, msg.receiverId].sort().join("-");
+      socket.join(roomId);
+      const receiverSocketId = this.storage.users.get(msg.receiverId)?.socketId;
+      if (receiverSocketId)
+        this.io.sockets.sockets.get(receiverSocketId)?.join(roomId);
     }
 
-    storage.typingUsers.add(socket.id);
-    socket.to(privateRoomId).emit("typing:update", {
-      isTyping: true,
-    });
-  });
+    const message: IMessage = {
+      id: `msg_${this.storage.messageIdCounter++}`,
+      senderId: userId,
+      content: msg.content || "",
+      reactions: msg.reactions || [],
+      roomId,
+      timestamp: new Date().toISOString(),
+      status: "sent",
+      isRead: false,
+      replyTo: msg.replyTo,
+      receiverId: msg.receiverId || "",
+    };
 
-  socket.on("typing:stop", ({ receiverId }) => {
-    const userId = storage.socketToUserId.get(socket.id);
+    this.storage.messages.push(message);
+    socket.emit("message:sent", { message, tempId });
+    socket.to(roomId).emit("message:received", { message });
+  }
+
+  private handleTyping(socket: Socket, receiverId: string, isTyping: boolean) {
+    const userId = this.storage.socketToUserId.get(socket.id);
     if (!userId) return;
 
-    const user = getUserById(userId);
-    if (!user) return;
+    const roomId = [userId, receiverId].sort().join("-");
+    socket.join(roomId);
+    const receiverSocketId = this.storage.users.get(receiverId)?.socketId;
+    if (receiverSocketId)
+      this.io.sockets.sockets.get(receiverSocketId)?.join(roomId);
 
-    const privateRoomId = [userId, receiverId].sort().join("-");
-    socket.join(privateRoomId);
-    const receiverSocketId = storage.users.get(receiverId)?.socketId;
-    if (receiverSocketId) {
-      io.sockets.sockets.get(receiverSocketId)?.join(privateRoomId);
-    }
+    if (isTyping) this.storage.typingUsers.add(socket.id);
+    else this.storage.typingUsers.delete(socket.id);
 
-    storage.typingUsers.delete(socket.id);
-    socket.to(privateRoomId).emit("typing:update", {
-      isTyping: false,
-    });
-  });
+    socket.to(roomId).emit("typing:update", { userId, isTyping });
+  }
 
-  // Read receipts
-  // socket.on("message:read", ({ messageId, roomId = "general" }) => {
-  //   const user = getUserById(socket.id);
-  //   if (!user) return;
-
-  //   const message = storage.messages.find((msg) => msg.id === messageId);
-  //   if (message && !message.readBy.includes(user.id)) {
-  //     message.readBy.push(user.id);
-
-  //     // Notify message sender
-  //     io.to(roomId).emit("message:read", {
-  //       messageId,
-  //       userId: user.id,
-  //       name: user.name,
-  //     });
-  //   }
-  // });
-
-  // Mark multiple messages as read
-  // socket.on("messages:read", ({ messageIds, roomId = "general" }) => {
-  //   const user = getUserById(socket.id);
-  //   if (!user) return;
-
-  //   messageIds.forEach((messageId) => {
-  //     const message = storage.messages.find((msg) => msg.id === messageId);
-  //     if (message && !message.readBy.includes(user.id)) {
-  //       message.readBy.push(user.id);
-  //     }
-  //   });
-
-  //   io.to(roomId).emit("messages:read", {
-  //     messageIds,
-  //     userId: user.id,
-  //     name: user.name,
-  //   });
-  // });
-
-  // User disconnects
-  socket.on("disconnect", () => {
-    const userId = storage.socketToUserId.get(socket.id);
+  private handleMessageRead(
+    socket: Socket,
+    messageId: string,
+    roomId?: string
+  ) {
+    const userId = this.storage.socketToUserId.get(socket.id);
     if (!userId) return;
 
-    const user = getUserById(userId);
+    const message = this.storage.messages.find((msg) => msg.id === messageId);
+    if (message) message.isRead = true;
 
+    this.io.to(roomId || message?.roomId || "general").emit("message:read", {
+      messageId,
+      userId,
+    });
+  }
+
+  private handleMessagesRead(
+    socket: Socket,
+    messageIds: string[],
+    roomId?: string
+  ) {
+    const userId = this.storage.socketToUserId.get(socket.id);
+    if (!userId) return;
+
+    messageIds.forEach((id) => {
+      const message = this.storage.messages.find((msg) => msg.id === id);
+      if (message) message.isRead = true;
+    });
+
+    this.io
+      .to(roomId || "general")
+      .emit("messages:read", { messageIds, userId });
+  }
+
+  private handleDisconnect(socket: Socket) {
+    const userId = this.storage.socketToUserId.get(socket.id);
+    if (!userId) return;
+
+    const user = this.storage.users.get(userId);
     if (user) {
-      storage.typingUsers.delete(user.id);
-
-      // Notify others
+      this.storage.typingUsers.delete(socket.id);
       socket.to(user.roomId).emit("user:online", {
-        onlineUsers: markUserOfflineAndUpdateUsers(user.id),
+        onlineUsers: this.markUserOffline(userId),
       });
-
       console.log(`${user.name} disconnected`);
-    } else {
-      console.log(`User disconnected: ${socket.id}`);
     }
-  });
+  }
 
-  // Error handling
-  socket.on("error", (error) => {
-    console.error("Socket error:", error);
-  });
-});
+  private getMessageHistory(roomId: string, page: number, limit: number) {
+    const roomMessages = this.storage.messages.filter(
+      (msg) => msg.roomId === roomId
+    );
+    const total = roomMessages.length;
+    const startIndex = Math.max(0, total - page * limit);
+    const endIndex = total - (page - 1) * limit;
+    return {
+      messages: roomMessages.slice(startIndex, endIndex),
+      hasMore: startIndex > 0,
+      total,
+      page,
+      limit,
+    };
+  }
 
-// REST API endpoints for testing
-app.get("/api/messages", (req, res) => {
-  const roomId = asString(req.query.roomId) ?? "general";
-  const page = asNumber(req.query.page, 1);
-  const limit = asNumber(req.query.limit, 50);
+  private getOnlineUsers(roomId: string) {
+    return Array.from(this.storage.users.values()).filter(
+      (u) => u.roomId === roomId
+    );
+  }
 
-  res.json(getMessageHistory(roomId, page, limit));
-});
+  private markUserOffline(userId: string) {
+    return Array.from(this.storage.users.values()).map((u) => {
+      if (u.id === userId) u.status = "offline";
+      return u;
+    });
+  }
 
-// app.get("/api/users", (req, res) => {
-//   const { roomId = "general" } = req.query;
-//   res.json(getOnlineUsersExceptMe(roomId));
-// });
+  private asString(value: unknown): string | undefined {
+    if (typeof value === "string") return value;
+    if (Array.isArray(value)) return value[0] as string;
+    return undefined;
+  }
 
-app.get("/api/stats", (req, res) => {
-  res.json({
-    totalMessages: storage.messages.length,
-    onlineUsers: storage.users.size,
-    typingUsers: storage.typingUsers.size,
-  });
-});
+  private asNumber(value: unknown, fallback: number): number {
+    const n = Number(this.asString(value));
+    return Number.isFinite(n) ? n : fallback;
+  }
 
-app.delete("/api/messages", (req, res) => {
-  storage.messages = [];
-  storage.messageIdCounter = 1;
-  res.json({ message: "All messages cleared" });
-});
+  private getRandomName() {
+    return `user-${Math.floor(Math.random() * 10000)}`;
+  }
 
-// Health check
-app.get("/health", (req, res) => {
-  res.json({ status: "ok", timestamp: new Date().toISOString() });
-});
+  private getRandomAvatar() {
+    return `https://api.dicebear.com/7.x/avataaars/svg?seed=${crypto.randomUUID()}`;
+  }
 
-const PORT = 5000;
+  public start() {
+    this.server.listen(this.port, () => {
+      console.log(`🚀 Chat Server running on port ${this.port}`);
+    });
 
-server.listen(PORT, () => {
-  console.log(`
-  ======================================
-  🚀 Chat Server Running!
-  ======================================
-  Port: ${PORT}
-  Socket.IO: ws://localhost:${PORT}
-  API: http://localhost:${PORT}/api
-  ======================================
-  
-  API Endpoints:
-  - GET  /health
-  - GET  /api/messages?roomId=general&page=1&limit=50
-  - GET  /api/users?roomId=general
-  - GET  /api/stats
-  - DELETE /api/messages
-  
-  Socket.IO Events:
-  
-  Client -> Server:
-  - user:join { userId, name, roomId }
-  - messages:load { roomId, page, limit }
-  - message:send { text, roomId, tempId }
-  - typing:start { roomId }
-  - typing:stop { roomId }
-  - message:read { messageId, roomId }
-  - messages:read { messageIds, roomId }
-  
-  Server -> Client:
-  - user:joined { user, onlineUsers }
-  - user:online { user, onlineUsers }
-  - user:offline { userId, name, onlineUsers }
-  - messages:history { messages, hasMore, total, page }
-  - message:sent { message, tempId }
-  - message:received { message }
-  - typing:update { userId, name, isTyping }
-  - message:read { messageId, userId, name }
-  - messages:read { messageIds, userId, name }
-  - error { message }
-  ======================================
-  `);
-});
+    process.on("SIGTERM", () => {
+      console.log("SIGTERM received, closing server...");
+      this.server.close(() => {
+        console.log("Server closed");
+        process.exit(0);
+      });
+    });
+  }
+}
 
-// Graceful shutdown
-process.on("SIGTERM", () => {
-  console.log("SIGTERM received, closing server...");
-  server.close(() => {
-    console.log("Server closed");
-    process.exit(0);
-  });
-});
+// Start the server
+const chatServer = new ChatServer(5000);
+chatServer.start();
 
-module.exports = { app, server, io };
+export { ChatServer };

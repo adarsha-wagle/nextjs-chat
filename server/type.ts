@@ -34,3 +34,10 @@ export interface IMessage {
   reactions: IReaction[];
   timestamp: string;
 }
+export interface IStorage {
+  messages: IMessage[];
+  users: Map<string, IUser>;
+  socketToUserId: Map<string, string>;
+  typingUsers: Set<string>;
+  messageIdCounter: number;
+}

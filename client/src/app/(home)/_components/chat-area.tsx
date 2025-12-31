@@ -96,29 +96,35 @@ export function ChatArea() {
   }
 
   return (
-    <div className="flex h-full flex-col bg-background w-full">
+    <div className="flex h-full flex-col bg-background w-full ">
       {/* Header */}
       <ChatHeader selectedUser={selectedUser} />
 
       {/* Messages */}
       <MessageList messages={messages} />
 
-      {isTyping && <TypingIndicator userName={selectedUser?.name || ""} />}
-
       {/* Input */}
-      <MessageInput
-        replyTo={replyTo}
-        selectedUserId={selectedUser?.id}
-        replyToSenderName={
-          replyTo
-            ? replyTo.senderId === currentUser.id
-              ? "yourself"
-              : selectedUser?.name
-            : undefined
-        }
-        onCancelReply={() => setReplyTo(null)}
-        onSend={handleSend}
-      />
+      <div className="border-t border-border bg-card p-4 relative">
+        {isTyping && (
+          <TypingIndicator
+            userName={selectedUser?.name || ""}
+            className="bg-card -top-4 left-4 absolute"
+          />
+        )}
+        <MessageInput
+          replyTo={replyTo}
+          selectedUserId={selectedUser?.id}
+          replyToSenderName={
+            replyTo
+              ? replyTo.senderId === currentUser.id
+                ? "yourself"
+                : selectedUser?.name
+              : undefined
+          }
+          onCancelReply={() => setReplyTo(null)}
+          onSend={handleSend}
+        />
+      </div>
     </div>
   );
 }
