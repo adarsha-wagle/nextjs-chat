@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowDown, Menu } from "lucide-react";
+import { ArrowDown } from "lucide-react";
 import { conversations as initialConversations } from "../_shared/data";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -148,6 +148,8 @@ export function ChatArea() {
       </div>
     );
   }
+
+  console.info("Chat Area re-rendered");
 
   return (
     <div className="flex h-full flex-col bg-background w-full">

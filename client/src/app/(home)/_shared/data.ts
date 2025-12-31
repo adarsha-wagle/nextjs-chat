@@ -5,6 +5,7 @@ export const currentUser: IUser = {
   name: "You",
   avatar: "https://api.dicebear.com/7.x/avataaars/svg?seed=CurrentUser",
   status: "online",
+  roomId: "general",
 };
 
 export const users: IUser[] = [
@@ -13,12 +14,14 @@ export const users: IUser[] = [
     name: "Sarah Mitchell",
     avatar: "https://api.dicebear.com/7.x/avataaars/svg?seed=Sarah",
     status: "online",
+    roomId: "general",
   },
   {
     id: "user-2",
     name: "James Wilson",
     avatar: "https://api.dicebear.com/7.x/avataaars/svg?seed=James",
     status: "online",
+    roomId: "general",
   },
   {
     id: "user-3",
@@ -26,6 +29,7 @@ export const users: IUser[] = [
     avatar: "https://api.dicebear.com/7.x/avataaars/svg?seed=Emily",
     status: "away",
     lastSeen: "5 min ago",
+    roomId: "general",
   },
   {
     id: "user-4",
@@ -33,12 +37,14 @@ export const users: IUser[] = [
     avatar: "https://api.dicebear.com/7.x/avataaars/svg?seed=Michael",
     status: "offline",
     lastSeen: "2 hours ago",
+    roomId: "general",
   },
   {
     id: "user-5",
     name: "Lisa Anderson",
     avatar: "https://api.dicebear.com/7.x/avataaars/svg?seed=Lisa",
     status: "online",
+    roomId: "general",
   },
   {
     id: "user-6",
@@ -46,6 +52,7 @@ export const users: IUser[] = [
     avatar: "https://api.dicebear.com/7.x/avataaars/svg?seed=David",
     status: "offline",
     lastSeen: "Yesterday",
+    roomId: "general",
   },
   {
     id: "user-7",
@@ -53,6 +60,7 @@ export const users: IUser[] = [
     avatar: "https://api.dicebear.com/7.x/avataaars/svg?seed=David",
     status: "offline",
     lastSeen: "Yesterday",
+    roomId: "general",
   },
 ];
 

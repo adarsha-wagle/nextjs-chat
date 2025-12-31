@@ -2,10 +2,12 @@ export interface IUser {
   id: string;
   name: string;
   avatar: string;
-  status: "online" | "offline" | "away";
+  status: "online" | "offline";
+  roomId: "general";
+  socketId?: string;
   lastSeen?: string;
+  joinedAt?: string;
 }
-
 export interface IReaction {
   emoji: string;
   userId: string;

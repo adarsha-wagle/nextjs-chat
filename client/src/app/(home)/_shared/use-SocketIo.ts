@@ -9,7 +9,7 @@ import { API_URL } from "@/config/env";
 export interface IServerToClientEvents {
   // User events
   "user:joined": (data: { user: IUser; onlineUsers: IUser[] }) => void;
-  "user:online": (data: { user: IUser; onlineUsers: IUser[] }) => void;
+  "user:online": (data: { onlineUsers: IUser[] }) => void;
   "user:offline": (data: {
     userId: string;
     username: string;
@@ -42,11 +42,7 @@ export interface IServerToClientEvents {
 }
 
 export interface IClientToServerEvents {
-  "user:join": (data: {
-    userId?: string;
-    username: string;
-    roomId?: string;
-  }) => void;
+  "user:join": (data: { user: IUser }) => void;
 
   "messages:load": (data: {
     roomId?: string;

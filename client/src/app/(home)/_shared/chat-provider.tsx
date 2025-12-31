@@ -14,6 +14,7 @@ import {
   useSocketIO,
 } from "./use-SocketIo";
 import { Socket } from "socket.io-client";
+import { useLocalStorage } from "@/hooks/use-localstorage";
 
 interface IChatContext {
   selectedUser: IUser | null;
@@ -21,6 +22,8 @@ interface IChatContext {
   setIsSidebarOpen: (value: boolean) => void;
   isSidebarOpen: boolean;
   socketState: Socket<IServerToClientEvents, IClientToServerEvents> | null;
+  currentUser: IUser;
+  setCurrentUser: (user: IUser) => void;
 }
 
 const ChatContext = createContext<IChatContext | undefined>(undefined);
@@ -32,17 +35,24 @@ interface TChatProviderProps {
 // 4. Create typed provider
 export function ChatProvider({ children }: TChatProviderProps) {
   const [selectedUser, setSelectedUser] = useState<IUser | null>(null);
+  const { getItem } = useLocalStorage("userInfo");
+  const [currentUser, setCurrentUser] = useState<IUser>({
+    avatar: getItem()?.avatar || "",
+    id: getItem()?.id || "",
+    name: getItem()?.name || "",
+    status: "online",
+    roomId: "general",
+  });
   const [isSidebarOpen, setIsSidebarOpen] = useState<boolean>(false);
-  const { socket, isConnected } = useSocketIO();
+  const { socket, isConnected, emit } = useSocketIO();
 
   useEffect(() => {
     if (!socket || !isConnected) return;
 
-    socket.emit("user:join", {
-      username: "Adarsha",
-      roomId: "general",
+    emit("user:join", {
+      user: currentUser,
     });
-  }, [socket, isConnected]);
+  }, [socket, isConnected, currentUser]);
 
   return (
     <ChatContext.Provider
@@ -52,6 +62,8 @@ export function ChatProvider({ children }: TChatProviderProps) {
         setIsSidebarOpen,
         isSidebarOpen,
         socketState: socket,
+        currentUser,
+        setCurrentUser,
       }}
     >
       {children}

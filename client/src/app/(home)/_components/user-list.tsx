@@ -8,12 +8,12 @@ interface UserListProps {
   users: IUser[];
   conversations: IConversation[];
   selectedUserId: string | null;
+  currentUserId: string;
   onSelectUser: (user: IUser) => void;
 }
 
 const statusColors = {
   online: "bg-green-500",
-  away: "bg-yellow-500",
   offline: "bg-muted-foreground/50",
 };
 
@@ -21,6 +21,7 @@ export function UserList({
   users,
   conversations,
   selectedUserId,
+  currentUserId,
   onSelectUser,
 }: UserListProps) {
   const getUnreadCount = (userId: string) => {
@@ -54,6 +55,10 @@ export function UserList({
           {sortedUsers.map((user) => {
             const unreadCount = getUnreadCount(user.id);
             const lastMessage = getLastMessage(user.id);
+
+            if (user.id === currentUserId) {
+              return null;
+            }
 
             return (
               <button
