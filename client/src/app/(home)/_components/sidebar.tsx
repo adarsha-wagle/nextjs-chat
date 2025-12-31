@@ -25,9 +25,6 @@ function Sidebar() {
   const [users, setUsers] = useState<IUser[]>([]);
   const { setItem } = useLocalStorage("userInfo");
 
-  // const [conversations, setConversations] =
-  //   useState<IConversation[]>(initialConversations);
-
   const handleSelectUser = useCallback((user: IUser) => {
     setSelectedUser(user);
 
@@ -46,8 +43,6 @@ function Sidebar() {
     //   )
     // );
   }, []);
-
-  console.warn("sidebar re-rendered");
 
   useEffect(() => {
     if (!socketState) return;
@@ -92,7 +87,6 @@ function Sidebar() {
           {sidebar}
         </div>
       )}
-
       {/* Mobile User List */}
       <Sheet
         open={isSidebarOpen && isMobile}

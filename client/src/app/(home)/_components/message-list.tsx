@@ -1,10 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { conversations as initialConversations } from "../_shared/data";
 import { cn, getLocalTime } from "@/lib/utils";
 
 import { MessageBubble } from "./message-bubble";
-import { TypingIndicator } from "./typing-indicator";
-import { IConversation, IMessage } from "../_shared/chat-type";
+import { IMessage } from "../_shared/chat-type";
 import { currentUser } from "../_shared/data";
 import { useChatContext } from "../_shared/chat-provider";
 import { useChatQuery } from "../_hooks/use-chat-query";
@@ -22,7 +20,6 @@ function MessageList({ messages }: TMessageListProps) {
   const bottomRef = useRef<HTMLDivElement>(null);
   const scrollAreaRef = useRef<HTMLDivElement>(null);
   const [replyTo, setReplyTo] = useState<IMessage | null>(null);
-  const [isTyping, setIsTyping] = useState<boolean>(false);
   const [showScrollButton, setShowScrollButton] = useState<boolean>(false);
 
   const { selectedUser } = useChatContext();
@@ -150,7 +147,6 @@ function MessageList({ messages }: TMessageListProps) {
             <ArrowDown className="h-5 w-5" />
           </Button>
         )}
-        {isTyping && <TypingIndicator userName={selectedUser?.name || ""} />}
         <div ref={bottomRef} />
       </div>
     </ScrollArea>

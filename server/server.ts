@@ -214,26 +214,43 @@ io.on("connection", (socket) => {
   );
 
   // Typing indicator
-  socket.on("typing:start", ({ roomId = "general" }) => {
-    const user = getUserById(socket.id);
+  socket.on("typing:start", ({ receiverId }) => {
+    const userId = storage.socketToUserId.get(socket.id);
+    if (!userId) return;
+
+    const user = getUserById(userId);
     if (!user) return;
 
+    const privateRoomId = [userId, receiverId].sort().join("-");
+    console.log("started typing, room id", privateRoomId);
+    socket.join(privateRoomId);
+    const receiverSocketId = storage.users.get(receiverId)?.socketId;
+    if (receiverSocketId) {
+      io.sockets.sockets.get(receiverSocketId)?.join(privateRoomId);
+    }
+
     storage.typingUsers.add(socket.id);
-    socket.to(roomId).emit("typing:update", {
-      userId: user.id,
-      name: user.name,
+    socket.to(privateRoomId).emit("typing:update", {
       isTyping: true,
     });
   });
 
-  socket.on("typing:stop", ({ roomId = "general" }) => {
-    const user = getUserById(socket.id);
+  socket.on("typing:stop", ({ receiverId }) => {
+    const userId = storage.socketToUserId.get(socket.id);
+    if (!userId) return;
+
+    const user = getUserById(userId);
     if (!user) return;
 
+    const privateRoomId = [userId, receiverId].sort().join("-");
+    socket.join(privateRoomId);
+    const receiverSocketId = storage.users.get(receiverId)?.socketId;
+    if (receiverSocketId) {
+      io.sockets.sockets.get(receiverSocketId)?.join(privateRoomId);
+    }
+
     storage.typingUsers.delete(socket.id);
-    socket.to(roomId).emit("typing:update", {
-      userId: user.id,
-      name: user.name,
+    socket.to(privateRoomId).emit("typing:update", {
       isTyping: false,
     });
   });

@@ -8,11 +8,13 @@ import { currentUser } from "../_shared/data";
 import { useChatContext } from "../_shared/chat-provider";
 import MessageList from "./message-list";
 import { useChatQuery } from "../_hooks/use-chat-query";
+import { TypingIndicator } from "./typing-indicator";
 // import { useSocketIO } from "../_shared/use-SocketIo";
 
 export function ChatArea() {
   const [replyTo, setReplyTo] = useState<IMessage | null>(null);
   const { selectedUser, socketState } = useChatContext();
+  const [isTyping, setIsTyping] = useState<boolean>(false);
 
   const chatQuery = useChatQuery();
 
@@ -58,6 +60,13 @@ export function ChatArea() {
     };
   }, [socketState, addReceivedMessageMutation]);
 
+  useEffect(() => {
+    if (!socketState) return;
+    socketState.on("typing:update", (data) => {
+      setIsTyping(data.isTyping);
+    });
+  });
+
   const handleSend = (content: string) => {
     if (!selectedUser?.id) return;
     sendMessageMutation.mutate({
@@ -94,9 +103,12 @@ export function ChatArea() {
       {/* Messages */}
       <MessageList messages={messages} />
 
+      {isTyping && <TypingIndicator userName={selectedUser?.name || ""} />}
+
       {/* Input */}
       <MessageInput
         replyTo={replyTo}
+        selectedUserId={selectedUser?.id}
         replyToSenderName={
           replyTo
             ? replyTo.senderId === currentUser.id

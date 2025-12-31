@@ -4,9 +4,11 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { EmojiPicker } from "./emoji-picker";
 import { IMessage } from "../_shared/chat-type";
+import { useChatContext } from "../_shared/chat-provider";
 
 interface MessageInputProps {
   replyTo: IMessage | null;
+  selectedUserId: string;
   replyToSenderName?: string;
   onCancelReply: () => void;
   onSend: (content: string) => void;
@@ -14,12 +16,14 @@ interface MessageInputProps {
 
 export function MessageInput({
   replyTo,
+  selectedUserId,
   replyToSenderName,
   onCancelReply,
   onSend,
 }: MessageInputProps) {
   // Ref for the textarea
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const { socketState } = useChatContext();
 
   const handleSend = () => {
     const message = textareaRef.current?.value.trim();
@@ -52,6 +56,20 @@ export function MessageInput({
     }
   };
 
+  // Emit typing to receiver when user focuses on textarea
+  const handleFocus = () => {
+    if (socketState && textareaRef.current) {
+      socketState.emit("typing:start", { receiverId: selectedUserId });
+    }
+  };
+
+  // Stop Emitting typing event when sender blurs out
+  const handleBlur = () => {
+    if (socketState && textareaRef.current) {
+      socketState.emit("typing:stop", { receiverId: selectedUserId });
+    }
+  };
+
   return (
     <div className="border-t border-border bg-card p-4">
       {/* Reply preview */}
@@ -81,6 +99,8 @@ export function MessageInput({
           <Textarea
             ref={textareaRef}
             onKeyDown={handleKeyDown}
+            onFocus={handleFocus}
+            onBlur={handleBlur}
             placeholder="Type a message..."
             className="min-h-11 max-h-32 resize-none pr-12 py-3"
             rows={1}

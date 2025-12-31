@@ -31,11 +31,7 @@ export interface IServerToClientEvents {
   }) => void;
 
   // Typing events
-  "typing:update": (data: {
-    userId: string;
-    username: string;
-    isTyping: boolean;
-  }) => void;
+  "typing:update": (data: { isTyping: boolean }) => void;
 
   // Error
   error: (data: { message: string }) => void;
@@ -54,8 +50,8 @@ export interface IClientToServerEvents {
   "messages:read": (data: { messageIds: string[]; roomId?: string }) => void;
 
   // Typing events
-  "typing:start": (data: { roomId?: string }) => void;
-  "typing:stop": (data: { roomId?: string }) => void;
+  "typing:start": (data: { receiverId: string }) => void;
+  "typing:stop": (data: { receiverId: string }) => void;
 }
 
 type UseSocketIOOptions = Partial<ManagerOptions & SocketOptions>;
