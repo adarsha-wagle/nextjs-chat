@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Check, CheckCheck, Reply, CornerUpRight } from "lucide-react";
 import { currentUser } from "../_shared/data";
-import { cn } from "@/lib/utils";
+import { cn, getLocalTime } from "@/lib/utils";
 import { ReactionPicker } from "./reaction-picker";
 import { Button } from "@/components/ui/button";
 import { IMessage } from "../_shared/chat-type";
@@ -26,14 +26,6 @@ export function MessageBubble({
   onReact,
 }: MessageBubbleProps) {
   const [showReactions, setShowReactions] = useState(false);
-
-  const formatTime = (date: Date) => {
-    return date.toLocaleTimeString("en-US", {
-      hour: "numeric",
-      minute: "2-digit",
-      hour12: true,
-    });
-  };
 
   const groupedReactions = message.reactions.reduce((acc, reaction) => {
     if (!acc[reaction.emoji]) {
@@ -135,7 +127,7 @@ export function MessageBubble({
             isOwn && "flex-row-reverse"
           )}
         >
-          <span>{formatTime(message.timestamp)}</span>
+          <span>{getLocalTime(message.timestamp)}</span>
           {isOwn && (
             <>
               {message.isRead ? (

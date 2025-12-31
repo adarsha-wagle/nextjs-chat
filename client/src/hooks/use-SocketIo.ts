@@ -1,8 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { io, Socket, ManagerOptions, SocketOptions } from "socket.io-client";
-import { IMessage, IUser } from "./chat-type";
+import { IMessage, IUser } from "../app/(home)/_shared/chat-type";
 import { API_URL } from "@/config/env";
 
 // Define your custom events interface
@@ -49,11 +49,7 @@ export interface IClientToServerEvents {
     page?: number;
     limit?: number;
   }) => void;
-  "message:send": (data: {
-    text: string;
-    roomId?: string;
-    tempId?: string;
-  }) => void;
+  "message:send": (data: { msg: Partial<IMessage>; tempId?: string }) => void;
   "message:read": (data: { messageId: string; roomId?: string }) => void;
   "messages:read": (data: { messageIds: string[]; roomId?: string }) => void;
 
@@ -68,10 +64,6 @@ interface IUseSocketIOReturn {
   socket: Socket<IServerToClientEvents, IClientToServerEvents> | null;
   isConnected: boolean;
   error: string | null;
-  emit: <K extends keyof IClientToServerEvents>(
-    event: K,
-    ...args: Parameters<IClientToServerEvents[K]>
-  ) => boolean;
 }
 
 export const useSocketIO = (
@@ -91,7 +83,7 @@ export const useSocketIO = (
 
   useEffect(() => {
     // Only initialize once
-    if (isInitialized.current) return;
+    if (isInitialized.current || socketRef.current) return;
     isInitialized.current = true;
 
     const newSocket: Socket<IServerToClientEvents, IClientToServerEvents> = io(
@@ -154,20 +146,5 @@ export const useSocketIO = (
     };
   }, []);
 
-  const emit = useCallback(
-    <K extends keyof IClientToServerEvents>(
-      event: K,
-      ...args: Parameters<IClientToServerEvents[K]>
-    ): boolean => {
-      if (socketRef.current && socketRef.current.connected) {
-        socketRef.current.emit(event, ...args);
-        return true;
-      }
-      console.warn(`Cannot emit "${String(event)}" - socket not connected`);
-      return false;
-    },
-    []
-  );
-
-  return { socket: socketRef.current, isConnected, error, emit };
+  return { socket: socketRef.current, isConnected, error };
 };

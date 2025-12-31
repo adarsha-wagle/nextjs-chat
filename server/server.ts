@@ -1,10 +1,9 @@
-// server.js
 import express from "express";
-import http, { get } from "http";
+import http from "http";
 import { Server } from "socket.io";
 import cors from "cors";
 
-import { IUser } from "./type";
+import { IUser, IMessage } from "./type";
 
 const app = express();
 app.use(cors());
@@ -18,11 +17,19 @@ const io = new Server(server, {
   },
 });
 
+interface IStorage {
+  messages: IMessage[];
+  users: Map<string, IUser>;
+  socketToUserId: Map<string, string>;
+  typingUsers: Set<string>;
+  messageIdCounter: number;
+}
+
 // In-memory storage
-const storage = {
+const storage: IStorage = {
   messages: [],
-  users: new Map<string, IUser>(),
-  socketToUserId: new Map<string, string>(),
+  users: new Map(),
+  socketToUserId: new Map(),
   typingUsers: new Set(),
   messageIdCounter: 1,
 };
@@ -30,36 +37,48 @@ const storage = {
 // Helper functions
 const generateMessageId = () => `msg_${storage.messageIdCounter++}`;
 
-const createMessage = (
-  userId: string,
-  name: string,
-  text: string,
-  roomId = "general"
-) => ({
+const createMessage = (userId: string, msg: Partial<IMessage>): IMessage => ({
   id: generateMessageId(),
-  userId,
-  name,
-  text,
-  roomId,
+  senderId: userId || "",
+  content: msg?.content || "",
+  reactions: msg?.reactions || [],
+  roomId: msg?.roomId || "general",
   timestamp: new Date().toISOString(),
-  readBy: [userId],
-  status: "sent",
+  isRead: false,
+  isDelivered: false,
+  replyTo: undefined,
+  receiverId: msg?.receiverId || "",
 });
 
-// const getMessageHistory = (roomId = "general", page = 1, limit = 50) => {
-//   const roomMessages = storage.messages.filter((msg) => msg.roomId === roomId);
-//   const total = roomMessages.length;
-//   const startIndex = Math.max(0, total - page * limit);
-//   const endIndex = total - (page - 1) * limit;
+const getMessageHistory = (
+  roomId: string = "general",
+  page: number = 1,
+  limit: number = 50
+) => {
+  const roomMessages = storage.messages.filter((msg) => msg.roomId === roomId);
+  const total = roomMessages.length;
+  const startIndex = Math.max(0, total - page * limit);
+  const endIndex = total - (page - 1) * limit;
 
-//   return {
-//     messages: roomMessages.slice(startIndex, endIndex),
-//     hasMore: startIndex > 0,
-//     total,
-//     page,
-//     limit,
-//   };
-// };
+  return {
+    messages: roomMessages.slice(startIndex, endIndex),
+    hasMore: startIndex > 0,
+    total,
+    page,
+    limit,
+  };
+};
+
+const asString = (value: unknown): string | undefined => {
+  if (typeof value === "string") return value;
+  if (Array.isArray(value)) return value[0];
+  return undefined;
+};
+
+const asNumber = (value: unknown, fallback: number): number => {
+  const n = Number(asString(value));
+  return Number.isFinite(n) ? n : fallback;
+};
 
 const getRandomName = (): string => {
   return `user-${Math.floor(Math.random() * 10000)}`;
@@ -108,7 +127,7 @@ io.on("connection", (socket) => {
     const currUser: IUser = {
       id: user.id || socket.id,
       avatar: user.avatar || getRandomAvatar(),
-      socketId: user.socketId || socket.id,
+      socketId: socket.id,
       name: user.name || getRandomName(),
       roomId: user.roomId || "general",
       joinedAt: new Date().toISOString(),
@@ -116,6 +135,7 @@ io.on("connection", (socket) => {
     };
 
     // Save in memory
+    console.log("saving in");
     storage.users.set(currUser.id, currUser);
     storage.socketToUserId.set(socket.id, currUser.id);
 
@@ -140,29 +160,57 @@ io.on("connection", (socket) => {
   //   socket.emit("messages:history", history);
   // });
 
-  // // Send message
-  // socket.on("message:send", ({ text, roomId = "general", tempId }) => {
-  //   const user = getUserById(socket.id);
+  // Send message
+  socket.on(
+    "message:send",
+    ({ msg, tempId }: { msg: Partial<IMessage>; tempId: string }) => {
+      const userId = storage.socketToUserId.get(socket.id);
+      if (!userId) {
+        console.log("User not found. Please join first.");
+        return;
+      }
 
-  //   if (!user) {
-  //     socket.emit("error", { message: "User not found. Please join first." });
-  //     return;
-  //   }
+      const user = getUserById(userId);
 
-  //   const message = createMessage(user.id, user.name, text, roomId);
-  //   storage.messages.push(message);
+      if (!user) {
+        socket.emit("error", { message: "User not found. Please join first." });
+        return;
+      }
 
-  //   // Send to sender with confirmation
-  //   socket.emit("message:sent", {
-  //     message,
-  //     tempId,
-  //   });
+      console.log("room id", msg?.roomId);
 
-  //   // Broadcast to others in room
-  //   socket.to(roomId).emit("message:received", { message });
+      let roomId: string = msg?.roomId || "";
+      if (!roomId) {
+        if (msg?.receiverId) {
+          roomId = [user.id, msg.receiverId].sort().join("-");
+          socket.join(roomId);
+          const receiverSocketId = storage.users.get(msg.receiverId)?.socketId;
+          console.log("receiver socket id", receiverSocketId);
+          if (receiverSocketId) {
+            io.sockets.sockets.get(receiverSocketId)?.join(roomId);
+          }
+        } else {
+          roomId = user.roomId;
+        }
+      }
 
-  //   console.log(`Message from ${user.name}: ${text}`);
-  // });
+      const message = createMessage(userId, msg);
+      storage.messages.push(message);
+
+      console.log("sending message from server", message);
+
+      // Send to sender with confirmation
+      socket.emit("message:sent", {
+        message,
+        tempId,
+      });
+
+      // Broadcast to others in room
+      socket.to(roomId).emit("message:received", { message });
+
+      console.log(`Message from ${user.name}: ${msg?.content}`);
+    }
+  );
 
   // Typing indicator
   socket.on("typing:start", ({ roomId = "general" }) => {
@@ -254,10 +302,13 @@ io.on("connection", (socket) => {
 });
 
 // REST API endpoints for testing
-// app.get("/api/messages", (req, res) => {
-//   const { roomId = "general", page = 1, limit = 50 } = req.query;
-//   res.json(getMessageHistory(roomId, parseInt(page), parseInt(limit)));
-// });
+app.get("/api/messages", (req, res) => {
+  const roomId = asString(req.query.roomId) ?? "general";
+  const page = asNumber(req.query.page, 1);
+  const limit = asNumber(req.query.limit, 50);
+
+  res.json(getMessageHistory(roomId, page, limit));
+});
 
 // app.get("/api/users", (req, res) => {
 //   const { roomId = "general" } = req.query;

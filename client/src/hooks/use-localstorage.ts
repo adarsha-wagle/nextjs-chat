@@ -1,3 +1,5 @@
+"use client";
+
 type TKey = "userInfo";
 
 export const useLocalStorage = (key: TKey) => {

@@ -18,8 +18,9 @@ export interface IReaction {
 export interface IMessage {
   id: string;
   senderId: string;
+  roomId: "general";
   content: string;
-  timestamp: Date;
+  timestamp: string;
   isRead: boolean;
   isDelivered: boolean;
   replyTo?: {
@@ -28,4 +29,5 @@ export interface IMessage {
     senderName: string;
   };
   reactions: IReaction[];
+  receiverId: string;
 }

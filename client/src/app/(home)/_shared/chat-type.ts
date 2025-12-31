@@ -14,19 +14,23 @@ export interface IReaction {
   userName: string;
 }
 
+export interface IReply {
+  id: string;
+  content: string;
+  senderName: string;
+}
+
 export interface IMessage {
   id: string;
   senderId: string;
+  roomId: "general";
   content: string;
-  timestamp: Date;
+  timestamp: string;
   isRead: boolean;
   isDelivered: boolean;
-  replyTo?: {
-    id: string;
-    content: string;
-    senderName: string;
-  };
+  replyTo?: IReply;
   reactions: IReaction[];
+  receiverId: string;
 }
 
 export interface IConversation {

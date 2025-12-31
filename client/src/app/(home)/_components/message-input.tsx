@@ -1,4 +1,4 @@
-import { useState, KeyboardEvent } from "react";
+import { useRef, KeyboardEvent } from "react";
 import { Send, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -18,12 +18,17 @@ export function MessageInput({
   onCancelReply,
   onSend,
 }: MessageInputProps) {
-  const [message, setMessage] = useState("");
+  // Ref for the textarea
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   const handleSend = () => {
-    if (message.trim()) {
-      onSend(message.trim());
-      setMessage("");
+    const message = textareaRef.current?.value.trim();
+    if (message) {
+      onSend(message);
+      if (textareaRef.current) {
+        textareaRef.current.value = "";
+        textareaRef.current.focus();
+      }
     }
   };
 
@@ -35,7 +40,16 @@ export function MessageInput({
   };
 
   const handleEmojiSelect = (emoji: string) => {
-    setMessage((prev) => prev + emoji);
+    if (textareaRef.current) {
+      const start = textareaRef.current.selectionStart;
+      const end = textareaRef.current.selectionEnd;
+      const text = textareaRef.current.value;
+      textareaRef.current.value =
+        text.slice(0, start) + emoji + text.slice(end);
+      const cursorPos = start + emoji.length;
+      textareaRef.current.setSelectionRange(cursorPos, cursorPos);
+      textareaRef.current.focus();
+    }
   };
 
   return (
@@ -65,8 +79,7 @@ export function MessageInput({
       <div className="flex items-end gap-2">
         <div className="relative flex-1">
           <Textarea
-            value={message}
-            onChange={(e) => setMessage(e.target.value)}
+            ref={textareaRef}
             onKeyDown={handleKeyDown}
             placeholder="Type a message..."
             className="min-h-11 max-h-32 resize-none pr-12 py-3"
@@ -78,7 +91,6 @@ export function MessageInput({
         </div>
         <Button
           onClick={handleSend}
-          disabled={!message.trim()}
           size="icon"
           className="h-11 w-11 shrink-0 rounded-full"
         >

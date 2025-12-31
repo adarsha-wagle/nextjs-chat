@@ -1,7 +1,7 @@
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { cn } from "@/lib/utils";
+import { cn, getTimeAgo } from "@/lib/utils";
 import { IConversation, IUser } from "../_shared/chat-type";
 
 interface UserListProps {
@@ -46,7 +46,11 @@ export function UserList({
       <div className="border-b border-border h-17 p-2">
         <h2 className="text-lg font-semibold text-foreground">Messages</h2>
         <p className="text-sm text-muted-foreground">
-          {users.filter((u) => u.status === "online").length} online
+          {
+            users.filter((u) => u.status === "online" && u.id !== currentUserId)
+              .length
+          }{" "}
+          online
         </p>
       </div>
 
@@ -103,7 +107,7 @@ export function UserList({
                         ? lastMessage.content.substring(0, 30) + "..."
                         : lastMessage.content
                       : user.status === "offline"
-                      ? `Last seen ${user.lastSeen}`
+                      ? `Last seen ${getTimeAgo(user?.lastSeen || "")}`
                       : "Start a conversation"}
                   </p>
                 </div>

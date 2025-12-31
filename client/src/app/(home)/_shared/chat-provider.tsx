@@ -12,7 +12,7 @@ import {
   IClientToServerEvents,
   IServerToClientEvents,
   useSocketIO,
-} from "./use-SocketIo";
+} from "../../../hooks/use-SocketIo";
 import { Socket } from "socket.io-client";
 import { useLocalStorage } from "@/hooks/use-localstorage";
 
@@ -44,15 +44,15 @@ export function ChatProvider({ children }: TChatProviderProps) {
     roomId: "general",
   });
   const [isSidebarOpen, setIsSidebarOpen] = useState<boolean>(false);
-  const { socket, isConnected, emit } = useSocketIO();
+  const { socket, isConnected } = useSocketIO();
 
   useEffect(() => {
     if (!socket || !isConnected) return;
 
-    emit("user:join", {
+    socket.emit("user:join", {
       user: currentUser,
     });
-  }, [socket, isConnected, currentUser]);
+  }, [socket, isConnected]);
 
   return (
     <ChatContext.Provider

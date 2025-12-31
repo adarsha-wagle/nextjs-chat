@@ -1,78 +1,39 @@
 import { useCallback, useRef, useState } from "react";
 import { conversations as initialConversations } from "../_shared/data";
-import { cn } from "@/lib/utils";
+import { cn, getLocalTime } from "@/lib/utils";
 
 import { MessageBubble } from "./message-bubble";
 import { TypingIndicator } from "./typing-indicator";
 import { IConversation, IMessage } from "../_shared/chat-type";
 import { currentUser } from "../_shared/data";
 import { useChatContext } from "../_shared/chat-provider";
+import { useChatQuery } from "../_hooks/use-chat-query";
 
 //  if there is no conversation or it is first time then show some message to send message
 
-function MessageList() {
-  const bottomRef = useRef<HTMLDivElement>(null);
+type TMessageListProps = {
+  messages: IMessage[];
+};
 
+function MessageList({ messages }: TMessageListProps) {
+  const bottomRef = useRef<HTMLDivElement>(null);
   const scrollAreaRef = useRef<HTMLDivElement>(null);
   const [replyTo, setReplyTo] = useState<IMessage | null>(null);
-  const [isTyping, setIsTyping] = useState(false);
+  const [isTyping, setIsTyping] = useState<boolean>(false);
 
-  const { selectedUser: participant } = useChatContext();
+  const { selectedUser } = useChatContext();
+  const chatQuery = useChatQuery();
 
-  const [conversations, setConversations] =
-    useState<IConversation[]>(initialConversations);
-
-  const selectedUserId = participant?.id;
-
-  const selectedConversation =
-    conversations.find((c) => c.participantId === selectedUserId) || null;
+  const reactToMessageMutation = chatQuery.useReactToMessage(
+    selectedUser?.id || "",
+    currentUser.id
+  );
 
   const handleReact = useCallback(
     (messageId: string, emoji: string) => {
-      if (!selectedUserId) return;
-
-      setConversations((prev) =>
-        prev.map((conv) =>
-          conv.participantId === selectedUserId
-            ? {
-                ...conv,
-                messages: conv.messages.map((m) => {
-                  if (m.id !== messageId) return m;
-
-                  const existingReaction = m.reactions.find(
-                    (r) => r.userId === currentUser.id && r.emoji === emoji
-                  );
-
-                  if (existingReaction) {
-                    // Remove reaction
-                    return {
-                      ...m,
-                      reactions: m.reactions.filter(
-                        (r) =>
-                          !(r.userId === currentUser.id && r.emoji === emoji)
-                      ),
-                    };
-                  } else {
-                    // Add reaction
-                    return {
-                      ...m,
-                      reactions: [
-                        ...m.reactions,
-                        {
-                          emoji,
-                          userId: currentUser.id,
-                          userName: currentUser.name,
-                        },
-                      ],
-                    };
-                  }
-                }),
-              }
-            : conv
-        )
-      );
+      reactToMessageMutation.mutate({ messageId, emoji });
     },
-    [selectedUserId]
+    [reactToMessageMutation]
   );
 
   const handleReply = (message: IMessage) => {
@@ -84,19 +45,18 @@ function MessageList() {
     const current = messages[index];
     const previous = messages[index - 1];
     if (current.senderId !== previous.senderId) return true;
-    const timeDiff = current.timestamp.getTime() - previous.timestamp.getTime();
-    return timeDiff > 5 * 60 * 1000; // 5 minutes
+    const timeDiff =
+      new Date(current.timestamp).getTime() -
+      new Date(previous.timestamp).getTime();
+    return timeDiff > 5 * 60 * 1000;
   };
+
   const groupMessages = (messages: IMessage[]) => {
     const groups: { date: string; messages: IMessage[] }[] = [];
     let currentDate = "";
 
     messages.forEach((message) => {
-      const messageDate = message.timestamp.toLocaleDateString("en-US", {
-        weekday: "long",
-        month: "long",
-        day: "numeric",
-      });
+      const messageDate = getLocalTime(message.timestamp);
 
       if (messageDate !== currentDate) {
         currentDate = messageDate;
@@ -109,20 +69,18 @@ function MessageList() {
     return groups;
   };
 
-  const messageGroups = groupMessages(selectedConversation?.messages || []);
+  const messageGroups = groupMessages(messages);
 
   return (
     <div ref={scrollAreaRef} className="py-4">
       {messageGroups.map((group, groupIndex) => (
         <div key={groupIndex}>
-          {/* Date separator */}
           <div className="flex items-center justify-center py-4">
             <span className="rounded-full bg-muted px-3 py-1 text-xs text-muted-foreground">
               {group.date}
             </span>
           </div>
 
-          {/* Messages in group */}
           <div className="space-y-3">
             {group.messages.map((message, messageIndex) => (
               <div
@@ -144,12 +102,12 @@ function MessageList() {
                   senderName={
                     message.senderId === currentUser.id
                       ? "You"
-                      : participant?.name || ""
+                      : selectedUser?.name || ""
                   }
                   senderAvatar={
                     message.senderId === currentUser.id
                       ? currentUser.avatar
-                      : participant?.avatar || ""
+                      : selectedUser?.avatar || ""
                   }
                   onReply={handleReply}
                   onReact={handleReact}
@@ -160,7 +118,7 @@ function MessageList() {
         </div>
       ))}
 
-      {isTyping && <TypingIndicator userName={participant?.name || ""} />}
+      {isTyping && <TypingIndicator userName={selectedUser?.name || ""} />}
       <div ref={bottomRef} />
     </div>
   );

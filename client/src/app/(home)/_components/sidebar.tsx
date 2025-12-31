@@ -100,8 +100,8 @@ function Sidebar() {
         aria-describedby="Online Users"
       >
         <SheetContent side="left" className="w-80 p-0 block">
-          <SheetTitle className="hidden" aria-label="Select user">
-            Select user
+          <SheetTitle className="hidden" aria-label="All Users">
+            All Users
           </SheetTitle>
           {sidebar}
         </SheetContent>

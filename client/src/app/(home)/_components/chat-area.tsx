@@ -1,112 +1,68 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowDown } from "lucide-react";
-import { conversations as initialConversations } from "../_shared/data";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 
 import { MessageInput } from "./message-input";
 import ChatHeader from "./chat-header";
-import { IConversation, IMessage } from "../_shared/chat-type";
+import { IMessage } from "../_shared/chat-type";
 import { currentUser } from "../_shared/data";
 import { useChatContext } from "../_shared/chat-provider";
 import MessageList from "./message-list";
+import { useChatQuery } from "../_hooks/use-chat-query";
+// import { useSocketIO } from "../_shared/use-SocketIo";
 
 export function ChatArea() {
   const bottomRef = useRef<HTMLDivElement>(null);
   const [showScrollButton, setShowScrollButton] = useState(false);
   const [replyTo, setReplyTo] = useState<IMessage | null>(null);
-  const { selectedUser: participant } = useChatContext();
+  const { selectedUser, socketState } = useChatContext();
 
-  const [conversations, setConversations] =
-    useState<IConversation[]>(initialConversations);
+  const chatQuery = useChatQuery();
 
-  const selectedUserId = participant?.id;
-
-  const selectedConversation =
-    conversations.find((c) => c.participantId === selectedUserId) || null;
-
-  const handleSendMessage = useCallback(
-    (content: string, replyTo?: IMessage) => {
-      if (!selectedUserId) return;
-
-      const newMessage: IMessage = {
-        id: `msg-${Date.now()}`,
-        senderId: currentUser.id,
-        content,
-        timestamp: new Date(),
-        isRead: false,
-        isDelivered: true,
-        reactions: [],
-        replyTo: replyTo
-          ? {
-              id: replyTo.id,
-              content: replyTo.content,
-              senderName:
-                replyTo.senderId === currentUser.id
-                  ? "You"
-                  : participant?.name || "User",
-            }
-          : undefined,
-      };
-
-      setConversations((prev) => {
-        const existingConv = prev.find(
-          (c) => c.participantId === selectedUserId
-        );
-        if (existingConv) {
-          return prev.map((conv) =>
-            conv.participantId === selectedUserId
-              ? { ...conv, messages: [...conv.messages, newMessage] }
-              : conv
-          );
-        } else {
-          return [
-            ...prev,
-            {
-              id: `conv-${Date.now()}`,
-              participantId: selectedUserId,
-              messages: [newMessage],
-              unreadCount: 0,
-            },
-          ];
-        }
-      });
-
-      // Simulate read receipt after 2 seconds
-      setTimeout(() => {
-        setConversations((prev) =>
-          prev.map((conv) =>
-            conv.participantId === selectedUserId
-              ? {
-                  ...conv,
-                  messages: conv.messages.map((m) =>
-                    m.id === newMessage.id ? { ...m, isRead: true } : m
-                  ),
-                }
-              : conv
-          )
-        );
-      }, 2000);
-    },
-    [selectedUserId, participant]
+  const { data: messages = [] } = chatQuery.useConversationMessages(
+    selectedUser?.id
   );
+  const sendMessageMutation = chatQuery.useSendMessage(
+    currentUser.id,
+    selectedUser?.id || ""
+  );
+  const updateMessageStatusMutation = chatQuery.useUpdateMessageStatus(
+    selectedUser?.id || ""
+  );
+  const addReceivedMessageMutation = chatQuery.useAddReceivedMessage();
 
-  // Simulate typing indicator
+  // const { emit } = useSocketIO();
+
+  // Listen form message sent confirmation
   useEffect(() => {
-    if (participant?.status === "online" && selectedConversation) {
-      const timeout = setTimeout(() => {
-        // setIsTyping(true);
-        // setTimeout(() => setIsTyping(false), 3000);
-      }, 5000);
-      return () => clearTimeout(timeout);
-    }
-  }, [participant, selectedConversation]);
+    if (!socketState) return;
+    socketState.on("message:sent", (data) => {
+      console.log("message sent", data);
+    });
+    return () => {
+      socketState?.off("message:sent");
+    };
+  }, [socketState]);
+
+  // Listen for incoming message
+  useEffect(() => {
+    if (!socketState) return;
+    socketState.on("message:received", (data) => {
+      console.log("message received", data);
+      addReceivedMessageMutation.mutate(data.message);
+    });
+
+    return () => {
+      socketState?.off("message:received");
+    };
+  }, [socketState, addReceivedMessageMutation]);
 
   // Auto scroll to bottom on new messages
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [selectedConversation?.messages.length]);
+  }, []);
 
   const handleScroll = (e: React.UIEvent<HTMLDivElement>) => {
     const target = e.target as HTMLDivElement;
@@ -120,20 +76,20 @@ export function ChatArea() {
   };
 
   const handleSend = (content: string) => {
-    handleSendMessage(content, replyTo || undefined);
+    if (!selectedUser?.id) return;
+    sendMessageMutation.mutate({
+      content,
+      receiverId: selectedUser?.id,
+      replyTo: undefined,
+    });
     setReplyTo(null);
   };
 
   // Group messages by sender and time (within 5 minutes)
 
-  if (!participant) {
+  if (!selectedUser) {
     return (
-      <div
-        className={cn(
-          "flex-1 min-w-0",
-          selectedUserId && "md:border-l md:border-border"
-        )}
-      >
+      <div className={cn("flex-1 min-w-0")}>
         <div className="flex h-full flex-col items-center justify-center bg-background">
           <div className="text-center">
             <div className="mb-4 text-6xl">💬</div>
@@ -149,19 +105,18 @@ export function ChatArea() {
     );
   }
 
-  console.info("Chat Area re-rendered");
-
   return (
     <div className="flex h-full flex-col bg-background w-full">
       {/* Header */}
-      <ChatHeader participant={participant} />
+      <ChatHeader selectedUser={selectedUser} />
 
       {/* Messages */}
       <ScrollArea
         className="flex-1 relative h-[80vh]"
         onScrollCapture={handleScroll}
       >
-        <MessageList />
+        <MessageList messages={messages} />
+
         {/* Scroll to bottom button */}
         {showScrollButton && (
           <Button
@@ -182,7 +137,7 @@ export function ChatArea() {
           replyTo
             ? replyTo.senderId === currentUser.id
               ? "yourself"
-              : participant?.name
+              : selectedUser?.name
             : undefined
         }
         onCancelReply={() => setReplyTo(null)}
