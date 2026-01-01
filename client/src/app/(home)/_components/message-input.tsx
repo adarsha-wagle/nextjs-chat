@@ -23,7 +23,7 @@ export function MessageInput({
 }: MessageInputProps) {
   // Ref for the textarea
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const { socketState } = useChatContext();
+  const { socketState, currentUser } = useChatContext();
 
   const handleSend = () => {
     const message = textareaRef.current?.value.trim();
@@ -59,14 +59,16 @@ export function MessageInput({
   // Emit typing to receiver when user focuses on textarea
   const handleFocus = () => {
     if (socketState && textareaRef.current) {
-      socketState.emit("typing:start", { receiverId: selectedUserId });
+      const roomId = [currentUser.id, selectedUserId].sort().join("-");
+      socketState.emit("typing:start", { roomId });
     }
   };
 
   // Stop Emitting typing event when sender blurs out
   const handleBlur = () => {
     if (socketState && textareaRef.current) {
-      socketState.emit("typing:stop", { receiverId: selectedUserId });
+      const roomId = [currentUser.id, selectedUserId].sort().join("-");
+      socketState.emit("typing:stop", { roomId });
     }
   };
 

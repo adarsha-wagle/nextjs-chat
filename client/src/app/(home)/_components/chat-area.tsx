@@ -1,26 +1,42 @@
-import { useEffect, useState } from "react";
-import { cn } from "@/lib/utils";
+import { useEffect, useRef, useState } from "react";
 
 import { MessageInput } from "./message-input";
 import ChatHeader from "./chat-header";
-import { IMessage } from "../_shared/chat-type";
-import { currentUser } from "../_shared/data";
-import { useChatContext } from "../_shared/chat-provider";
+import { IMessage, IUser } from "../_shared/chat-type";
 import MessageList from "./message-list";
 import { useChatQuery } from "../_hooks/use-chat-query";
 import { TypingIndicator } from "./typing-indicator";
-// import { useSocketIO } from "../_shared/use-SocketIo";
+import { Socket } from "socket.io-client";
+import {
+  IClientToServerEvents,
+  IServerToClientEvents,
+} from "@/hooks/use-SocketIo";
 
-export function ChatArea() {
+type TChatAreaProps = {
+  selectedUser: IUser;
+  socketState: Socket<IServerToClientEvents, IClientToServerEvents>;
+  currentUser: IUser;
+};
+
+export function ChatArea({
+  selectedUser,
+  socketState,
+  currentUser,
+}: TChatAreaProps) {
   const [replyTo, setReplyTo] = useState<IMessage | null>(null);
-  const { selectedUser, socketState } = useChatContext();
   const [isTyping, setIsTyping] = useState<boolean>(false);
-
+  const isReadAllEffectRan = useRef<boolean>(false);
   const chatQuery = useChatQuery();
 
-  const { data: messages = [] } = chatQuery.useConversationMessages(
-    selectedUser?.id
-  );
+  const {
+    data,
+    fetchNextPage,
+    hasNextPage,
+    isFetchingNextPage,
+    isLoading,
+    isFetching,
+  } = chatQuery.useConversationMessages(selectedUser?.id, currentUser.id);
+
   const sendMessageMutation = chatQuery.useSendMessage(
     currentUser.id,
     selectedUser?.id || ""
@@ -30,39 +46,88 @@ export function ChatArea() {
   );
   const addReceivedMessageMutation = chatQuery.useAddReceivedMessage();
 
-  // const { emit } = useSocketIO();
-
-  // Listen for message sent confirmation
+  // Mark all messages as read when conversation is opened and run only once
   useEffect(() => {
-    if (!socketState) return;
+    if (
+      !selectedUser?.id ||
+      !data?.messages?.length ||
+      isReadAllEffectRan.current
+    )
+      return;
+
+    console.warn("marking all as read");
+    // Mark all messages as read when conversation is opened after some delay
+    const timer = setTimeout(() => {
+      socketState.emit("messages:readAll", {
+        roomId: [currentUser.id, selectedUser.id].sort().join("-"),
+      });
+    }, 300);
+
+    isReadAllEffectRan.current = true;
+
+    return () => clearTimeout(timer);
+  }, [socketState, selectedUser?.id, currentUser.id, data?.messages?.length]);
+
+  // Listen for message sent & read confirmation
+  useEffect(() => {
+    // Update message staus from sending to sent
     socketState.on("message:sent", (data) => {
-      console.log("message sent", data);
       updateMessageStatusMutation.mutate({
         tempId: data.tempId,
         serverId: data.message.id,
+        case: "msgStatus",
       });
     });
+    // Update single message read status
+    socketState.on("message:read", (data) => {
+      updateMessageStatusMutation.mutate({
+        serverId: data.messageId,
+        isRead: true,
+        readBy: data.readBy,
+        case: "read",
+      });
+    });
+    // Mark all messages as read by other user
+    socketState.on("messages:readAll", (data) => {
+      console.log("read all data", data);
+      updateMessageStatusMutation.mutate({
+        readBy: data.readBy,
+        case: "readAll",
+      });
+    });
+
     return () => {
       socketState?.off("message:sent");
+      socketState?.off("message:read");
+      socketState?.off("messages:readAll");
     };
   }, [socketState, updateMessageStatusMutation]);
 
   // Listen for incoming message
   useEffect(() => {
-    if (!socketState) return;
     socketState.on("message:received", (data) => {
-      console.log("message received", data);
+      socketState.emit("message:read", {
+        messageId: data.message.id,
+        roomId: [data?.message.receiverId, currentUser.id].sort().join("-"),
+      });
       addReceivedMessageMutation.mutate(data.message);
     });
 
     return () => {
       socketState?.off("message:received");
     };
-  }, [socketState, addReceivedMessageMutation]);
+  }, [
+    socketState,
+    addReceivedMessageMutation,
+    selectedUser?.id,
+    currentUser?.id,
+  ]);
 
+  // Listen For Typing Events
   useEffect(() => {
     if (!socketState) return;
     socketState.on("typing:update", (data) => {
+      console;
       setIsTyping(data.isTyping);
     });
   });
@@ -77,31 +142,19 @@ export function ChatArea() {
     setReplyTo(null);
   };
 
-  if (!selectedUser) {
-    return (
-      <div className={cn("flex-1 min-w-0")}>
-        <div className="flex h-full flex-col items-center justify-center bg-background">
-          <div className="text-center">
-            <div className="mb-4 text-6xl">💬</div>
-            <h2 className="text-xl font-semibold text-foreground">
-              Select a conversation
-            </h2>
-            <p className="text-muted-foreground">
-              Choose a contact to start messaging
-            </p>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
   return (
     <div className="flex h-full flex-col bg-background w-full ">
       {/* Header */}
       <ChatHeader selectedUser={selectedUser} />
 
       {/* Messages */}
-      <MessageList messages={messages} />
+      <MessageList
+        messages={data?.messages || []}
+        isLoading={isLoading || isFetching}
+        hasMore={hasNextPage}
+        isFetchingMore={isFetchingNextPage || isFetching}
+        onLoadMore={fetchNextPage}
+      />
 
       {/* Input */}
       <div className="border-t border-border bg-card p-4 relative">

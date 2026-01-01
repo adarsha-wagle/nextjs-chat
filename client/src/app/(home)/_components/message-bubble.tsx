@@ -3,17 +3,17 @@ import { Check, CheckCheck, Reply, CornerUpRight } from "lucide-react";
 import { currentUser } from "../_shared/data";
 import { cn, getLocalTime } from "@/lib/utils";
 import { ReactionPicker } from "./reaction-picker";
-import { Button } from "@/components/ui/button";
 import { IMessage } from "../_shared/chat-type";
+import { Avatar, AvatarImage } from "@/components/ui/avatar";
 
 interface MessageBubbleProps {
   message: IMessage;
   isOwn: boolean;
   showAvatar: boolean;
   senderName: string;
-  senderAvatar: string;
-  onReply: (message: IMessage) => void;
+  receieverAvatar: string;
   onReact: (messageId: string, emoji: string) => void;
+  receiverId: string;
 }
 
 export function MessageBubble({
@@ -21,9 +21,9 @@ export function MessageBubble({
   isOwn,
   showAvatar,
   senderName,
-  senderAvatar,
-  onReply,
+  receieverAvatar,
   onReact,
+  receiverId,
 }: MessageBubbleProps) {
   const [showReactions, setShowReactions] = useState(false);
 
@@ -39,8 +39,6 @@ export function MessageBubble({
     .filter((r) => r.userId === currentUser.id)
     .map((r) => r.emoji);
 
-  // console.log("message item", message);
-
   return (
     <div
       className={cn(
@@ -51,15 +49,17 @@ export function MessageBubble({
       onMouseLeave={() => setShowReactions(false)}
     >
       {/* Avatar placeholder for alignment */}
-      <div className="w-8 shrink-0">
-        {showAvatar && !isOwn && (
-          <img
-            src={senderAvatar}
-            alt={senderName}
-            className="h-8 w-8 rounded-full"
-          />
-        )}
-      </div>
+      {!isOwn && (
+        <div className="w-8 shrink-0 ">
+          {showAvatar && (
+            <img
+              src={receieverAvatar}
+              alt={senderName}
+              className="h-8 w-8 rounded-full"
+            />
+          )}
+        </div>
+      )}
 
       <div
         className={cn("flex max-w-[70%] flex-col gap-1", isOwn && "items-end")}
@@ -132,8 +132,10 @@ export function MessageBubble({
           <span>{getLocalTime(message.timestamp)}</span>
           {isOwn && (
             <>
-              {message.isRead ? (
-                <CheckCheck className="h-3.5 w-3.5 text-primary" />
+              {message.readBy.includes(receiverId) ? (
+                <Avatar className="size-4 p-0.5 text-white rounded-full">
+                  <AvatarImage src={receieverAvatar} alt="no image" />
+                </Avatar>
               ) : message.status === "sent" ? (
                 <CheckCheck className="h-3.5 w-3.5" />
               ) : (
@@ -157,14 +159,14 @@ export function MessageBubble({
             existingReactions={existingUserReactions}
           />
         )}
-        <Button
+        {/* <Button
           variant="ghost"
           size="icon"
           className="h-7 w-7 rounded-full"
           onClick={() => onReply(message)}
         >
           <Reply className="h-4 w-4" />
-        </Button>
+        </Button> */}
       </div>
     </div>
   );

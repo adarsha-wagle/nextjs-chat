@@ -1,6 +1,11 @@
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import {
+  useMutation,
+  useQueryClient,
+  useInfiniteQuery,
+} from "@tanstack/react-query";
 import { IMessage, IConversation } from "../_shared/chat-type";
 import { useChatContext } from "../_shared/chat-provider";
+import { API_URL } from "@/config/env";
 
 // Query Keys
 export const chatKeys = {
@@ -24,6 +29,28 @@ interface IOptimisticMessage extends IMessage {
   tempId: string;
 }
 
+interface MessageHistoryResponse {
+  messages: IMessage[];
+  hasMore: boolean;
+  total: number;
+  page: number;
+  limit: number;
+}
+
+const fetchMessagesFromServer = async (
+  roomId: string,
+  page: number,
+  limit: number = 40
+): Promise<MessageHistoryResponse> => {
+  const response = await fetch(
+    `${API_URL}/api/messages?roomId=${roomId}&page=${page}&limit=${limit}`
+  );
+  if (!response.ok) {
+    throw new Error("Failed to fetch messages");
+  }
+  return response.json();
+};
+
 // Custom hook for chat queries
 export const useChatQuery = () => {
   const queryClient = useQueryClient();
@@ -31,30 +58,32 @@ export const useChatQuery = () => {
   const { socketState } = useChatContext();
 
   // Get conversation messages
-  const useConversationMessages = (participantId: string | undefined) => {
-    return useQuery({
-      queryKey: chatKeys.messages(participantId || ""),
-      queryFn: async () => {
-        const conversations =
-          queryClient.getQueryData<IConversation[]>(chatKeys.conversations()) ||
-          [];
-        const conversation = conversations.find(
-          (c) => c.participantId === participantId
-        );
-        return conversation?.messages || [];
-      },
-      enabled: !!participantId,
-      staleTime: Infinity, // Messages don't go stale
-    });
-  };
+  const useConversationMessages = (
+    participantId: string | undefined,
+    currentUserId: string
+  ) => {
+    const roomId =
+      participantId && currentUserId
+        ? [currentUserId, participantId].sort().join("-")
+        : "general";
 
-  // Get all conversations
-  const useConversations = (initialData: IConversation[] = []) => {
-    return useQuery({
-      queryKey: chatKeys.conversations(),
-      queryFn: async () => initialData,
-      initialData,
-      staleTime: Infinity,
+    return useInfiniteQuery({
+      queryKey: chatKeys.messages(participantId || ""),
+      queryFn: ({ pageParam = 1 }) =>
+        fetchMessagesFromServer(roomId, pageParam, 20),
+      getNextPageParam: (lastPage) =>
+        lastPage.hasMore ? lastPage.page + 1 : undefined,
+      initialPageParam: 1,
+      enabled: !!participantId,
+      staleTime: 1000 * 60 * 5, // 5 minutes
+      refetchOnWindowFocus: false, // Prevent refetch on window focus
+      refetchOnMount: false, // Prevent refetch on mount after initial load
+      select: (data) => ({
+        pages: data.pages,
+        pageParams: data.pageParams,
+        // Flatten all messages from all pages
+        messages: data.pages.flatMap((page) => page.messages),
+      }),
     });
   };
 
@@ -72,9 +101,10 @@ export const useChatQuery = () => {
           timestamp: new Date().toISOString(),
           isRead: false,
           reactions: [],
-          roomId: "general",
+          roomId: "",
           replyTo: data.replyTo,
           status: "sending",
+          readBy: [currentUserId],
         };
 
         // Emit via Socket.io
@@ -92,12 +122,12 @@ export const useChatQuery = () => {
         });
 
         // Snapshot previous value
-        const previousMessages = queryClient.getQueryData<IMessage[]>(
+        const previousData = queryClient.getQueryData(
           chatKeys.messages(participantId)
         );
 
         // Create optimistic message
-        const IoptimisticMessage: IOptimisticMessage = {
+        const optimisticMessage: IOptimisticMessage = {
           id: tempId,
           tempId,
           senderId: currentUserId,
@@ -109,12 +139,27 @@ export const useChatQuery = () => {
           roomId: "general",
           replyTo: data.replyTo,
           status: "sending",
+          readBy: [currentUserId],
         };
 
-        // Optimistically update cache
-        queryClient.setQueryData<IMessage[]>(
+        // Optimistically update cache for infinite query
+        queryClient.setQueryData(
           chatKeys.messages(participantId),
-          (old = []) => [...old, IoptimisticMessage]
+          (old: any) => {
+            if (!old) return old;
+            return {
+              ...old,
+              pages: old.pages.map(
+                (page: MessageHistoryResponse, idx: number) =>
+                  idx === 0
+                    ? {
+                        ...page,
+                        messages: [...page.messages, optimisticMessage],
+                      }
+                    : page
+              ),
+            };
+          }
         );
 
         // Update conversations cache
@@ -129,7 +174,7 @@ export const useChatQuery = () => {
                 conv.participantId === participantId
                   ? {
                       ...conv,
-                      messages: [...conv.messages, IoptimisticMessage],
+                      messages: [...conv.messages, optimisticMessage],
                     }
                   : conv
               );
@@ -139,21 +184,21 @@ export const useChatQuery = () => {
               {
                 id: `conv-${Date.now()}`,
                 participantId,
-                messages: [IoptimisticMessage],
+                messages: [optimisticMessage],
                 unreadCount: 0,
               },
             ];
           }
         );
 
-        return { previousMessages, tempId };
+        return { previousData, tempId };
       },
       onError: (err, variables, context) => {
         // Rollback on error
-        if (context?.previousMessages) {
+        if (context?.previousData) {
           queryClient.setQueryData(
             chatKeys.messages(participantId),
-            context.previousMessages
+            context.previousData
           );
         }
         console.error("Failed to send message:", err);
@@ -165,42 +210,64 @@ export const useChatQuery = () => {
   const useUpdateMessageStatus = (participantId: string) => {
     return useMutation({
       mutationFn: async ({
-        tempId,
         serverId,
+        tempId,
+        isRead,
       }: {
-        tempId: string;
-        serverId: string;
+        serverId?: string;
+        tempId?: string;
+        isRead?: boolean;
+        readBy?: string[];
+        case: "read" | "readAll" | "msgStatus";
       }) => {
-        return { tempId, serverId };
+        return { tempId, serverId, isRead };
       },
-      onMutate: async ({ tempId, serverId }) => {
+      onMutate: async ({
+        case: case_,
+        serverId = "",
+        tempId = "",
+        isRead = false,
+        readBy = [],
+      }) => {
         await queryClient.cancelQueries({
           queryKey: chatKeys.messages(participantId),
         });
 
-        queryClient.setQueryData<IMessage[]>(
+        queryClient.setQueryData(
           chatKeys.messages(participantId),
-          (old = []) =>
-            old.map((msg) => {
-              const optMsg = msg as IOptimisticMessage;
-
-              console.log(
-                "checking message equal",
-                optMsg,
-                optMsg.tempId,
-                tempId,
-                optMsg.tempId === tempId
-              );
-
-              if (optMsg.id === tempId) {
-                return {
-                  ...msg,
-                  id: serverId,
-                  status: "sent",
-                };
-              }
-              return msg;
-            })
+          (old: any) => {
+            if (!old) return old;
+            return {
+              ...old,
+              pages: old.pages.map((page: MessageHistoryResponse) => ({
+                ...page,
+                messages: page.messages.map((msg) => {
+                  const optMsg = msg as IOptimisticMessage;
+                  if (case_ === "read" && isRead) {
+                    return {
+                      ...msg,
+                      readBy: [...msg.readBy, ...readBy],
+                    };
+                  } else if (
+                    (case_ === "msgStatus" && optMsg.tempId === tempId) ||
+                    optMsg.id === tempId
+                  ) {
+                    return {
+                      ...msg,
+                      id: serverId,
+                      status: "sent",
+                    };
+                  } else if (case_ === "readAll") {
+                    return {
+                      ...msg,
+                      readBy: [...msg.readBy, ...readBy],
+                    };
+                  }
+                  return msg;
+                }),
+              })),
+            };
+          }
         );
 
         // Update in conversations cache too
@@ -236,15 +303,33 @@ export const useChatQuery = () => {
       onSuccess: (message) => {
         // Determine which conversation this belongs to
         const participantId = message.senderId;
-        // Add to messages cache
-        queryClient.setQueryData<IMessage[]>(
+
+        // Update infinite query cache
+        queryClient.setQueryData(
           chatKeys.messages(participantId),
-          (old = []) => {
+          (old: any) => {
+            if (!old) return old;
+
             // Check if message already exists
-            if (old.some((m) => m.id === message.id)) {
-              return old;
-            }
-            return [...old, message];
+            const messageExists = old.pages.some(
+              (page: MessageHistoryResponse) =>
+                page.messages.some((m) => m.id === message.id)
+            );
+
+            if (messageExists) return old;
+
+            return {
+              ...old,
+              pages: old.pages.map(
+                (page: MessageHistoryResponse, idx: number) =>
+                  idx === 0
+                    ? {
+                        ...page,
+                        messages: [...page.messages, message],
+                      }
+                    : page
+              ),
+            };
           }
         );
 
@@ -284,7 +369,7 @@ export const useChatQuery = () => {
     });
   };
 
-  // React to message mutation
+  // React to message mutation - FIXED to prevent infinite fetching
   const useReactToMessage = (participantId: string, currentUserId: string) => {
     return useMutation({
       mutationFn: async ({
@@ -297,61 +382,75 @@ export const useChatQuery = () => {
         return { messageId, emoji };
       },
       onMutate: async ({ messageId, emoji }) => {
+        // Cancel any outgoing refetches to prevent race conditions
         await queryClient.cancelQueries({
           queryKey: chatKeys.messages(participantId),
         });
 
-        const previousMessages = queryClient.getQueryData<IMessage[]>(
+        const previousData = queryClient.getQueryData(
           chatKeys.messages(participantId)
         );
 
-        queryClient.setQueryData<IMessage[]>(
+        // Update cache without triggering re-fetch
+        queryClient.setQueryData(
           chatKeys.messages(participantId),
-          (old = []) =>
-            old.map((msg) => {
-              if (msg.id !== messageId) return msg;
+          (old: any) => {
+            if (!old) return old;
+            return {
+              ...old,
+              pages: old.pages.map((page: MessageHistoryResponse) => ({
+                ...page,
+                messages: page.messages.map((msg) => {
+                  if (msg.id !== messageId) return msg;
 
-              const existingReaction = msg.reactions.find(
-                (r) => r.userId === currentUserId && r.emoji === emoji
-              );
+                  const existingReaction = msg.reactions.find(
+                    (r) => r.userId === currentUserId && r.emoji === emoji
+                  );
 
-              if (existingReaction) {
-                // Remove reaction
-                return {
-                  ...msg,
-                  reactions: msg.reactions.filter(
-                    (r) => !(r.userId === currentUserId && r.emoji === emoji)
-                  ),
-                };
-              } else {
-                // Add reaction
-                return {
-                  ...msg,
-                  reactions: [
-                    ...msg.reactions,
-                    { emoji, userId: currentUserId, userName: "You" },
-                  ],
-                };
-              }
-            })
+                  if (existingReaction) {
+                    return {
+                      ...msg,
+                      reactions: msg.reactions.filter(
+                        (r) =>
+                          !(r.userId === currentUserId && r.emoji === emoji)
+                      ),
+                    };
+                  } else {
+                    return {
+                      ...msg,
+                      reactions: [
+                        ...msg.reactions,
+                        { emoji, userId: currentUserId, userName: "You" },
+                      ],
+                    };
+                  }
+                }),
+              })),
+              // Keep pageParams intact to prevent re-fetch
+              pageParams: old.pageParams,
+            };
+          }
         );
 
-        return { previousMessages };
+        return { previousData };
       },
       onError: (err, variables, context) => {
-        if (context?.previousMessages) {
+        if (context?.previousData) {
           queryClient.setQueryData(
             chatKeys.messages(participantId),
-            context.previousMessages
+            context.previousData
           );
         }
+      },
+      // Don't invalidate or refetch after reaction
+      onSettled: () => {
+        // Explicitly do nothing - prevents automatic refetch
       },
     });
   };
 
   return {
     useConversationMessages,
-    useConversations,
     useSendMessage,
     useUpdateMessageStatus,
     useAddReceivedMessage,

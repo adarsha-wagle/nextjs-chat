@@ -2,11 +2,10 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { cn, getTimeAgo } from "@/lib/utils";
-import { IConversation, IUser } from "../_shared/chat-type";
+import { IUser } from "../_shared/chat-type";
 
 interface UserListProps {
   users: IUser[];
-  conversations: IConversation[];
   selectedUserId: string | null;
   currentUserId: string;
   onSelectUser: (user: IUser) => void;
@@ -19,24 +18,12 @@ const statusColors = {
 
 export function UserList({
   users,
-  conversations,
   selectedUserId,
   currentUserId,
   onSelectUser,
 }: UserListProps) {
-  const getUnreadCount = (userId: string) => {
-    const conversation = conversations.find((c) => c.participantId === userId);
-    return conversation?.unreadCount || 0;
-  };
-
-  const getLastMessage = (userId: string) => {
-    const conversation = conversations.find((c) => c.participantId === userId);
-    if (!conversation || conversation.messages.length === 0) return null;
-    return conversation.messages[conversation.messages.length - 1];
-  };
-
   const sortedUsers = [...users].sort((a, b) => {
-    const statusOrder = { online: 0, away: 1, offline: 2 };
+    const statusOrder = { online: 0, offline: 1 };
     return statusOrder[a.status] - statusOrder[b.status];
   });
 
@@ -57,9 +44,6 @@ export function UserList({
       <ScrollArea className="h-[calc(100vh-68px)]">
         <div className="p-2">
           {sortedUsers.map((user) => {
-            const unreadCount = getUnreadCount(user.id);
-            const lastMessage = getLastMessage(user.id);
-
             if (user.id === currentUserId) {
               return null;
             }
@@ -92,23 +76,25 @@ export function UserList({
                     <span className="truncate font-medium text-foreground">
                       {user.name}
                     </span>
-                    {unreadCount > 0 && (
-                      <Badge
-                        variant="default"
-                        className="ml-2 h-5 min-w-5 px-1.5"
-                      >
-                        {unreadCount}
-                      </Badge>
-                    )}
+                    {(user?.unreadCount || 0) > 0 &&
+                      user?.lastMessage &&
+                      user.lastMessage.senderId !== selectedUserId && (
+                        <Badge
+                          variant="default"
+                          className="ml-2 h-5 min-w-5 px-1.5"
+                        >
+                          {user?.unreadCount}
+                        </Badge>
+                      )}
                   </div>
                   <p className="truncate text-sm text-muted-foreground">
-                    {lastMessage
-                      ? lastMessage.content.length > 30
-                        ? lastMessage.content.substring(0, 30) + "..."
-                        : lastMessage.content
-                      : user.status === "offline"
-                      ? `Last seen ${getTimeAgo(user?.lastSeen || "")}`
-                      : "Start a conversation"}
+                    {user?.lastMessage
+                      ? user?.lastMessage?.senderId === currentUserId
+                        ? `You: ${user?.lastMessage?.content}`
+                        : `${user?.name}: ${user?.lastMessage?.content}`
+                      : user?.status === "online"
+                      ? "Start a conversation"
+                      : `Last seen ${getTimeAgo(user?.lastSeen || "")}`}
                   </p>
                 </div>
               </button>

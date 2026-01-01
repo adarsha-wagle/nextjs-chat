@@ -7,6 +7,8 @@ export interface IUser {
   socketId?: string;
   lastSeen?: string;
   joinedAt?: string;
+  lastMessage?: string;
+  unreadCount?: number;
 }
 
 export interface IReaction {

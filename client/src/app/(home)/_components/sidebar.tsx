@@ -1,14 +1,15 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { Menu } from "lucide-react";
 
-import { conversations as initialConversations } from "../_shared/data";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
+import { Button } from "@/components/ui/button";
+import { useIsMobile } from "@/hooks/use-is-mobile";
+import { useLocalStorage } from "@/hooks/use-localstorage";
 import { UserList } from "./user-list";
 import { IUser } from "../_shared/chat-type";
 import { useChatContext } from "../_shared/chat-provider";
-import { useIsMobile } from "@/hooks/use-is-mobile";
-import { useLocalStorage } from "@/hooks/use-localstorage";
 
 function Sidebar() {
   const {
@@ -18,64 +19,75 @@ function Sidebar() {
     selectedUser,
     socketState,
     currentUser,
+    setCurrentUser,
   } = useChatContext();
   const isMobile = useIsMobile();
   const [users, setUsers] = useState<IUser[]>([]);
   const { setItem } = useLocalStorage("userInfo");
 
-  const handleSelectUser = useCallback((user: IUser) => {
-    setSelectedUser(user);
-
-    setIsSidebarOpen(false);
-
-    // todo Mark messages as read
-    // setConversations((prev) =>
-    //   prev.map((conv) =>
-    //     conv.participantId === user.id
-    //       ? {
-    //           ...conv,
-    //           unreadCount: 0,
-    //           messages: conv.messages.map((m) => ({ ...m, isRead: true })),
-    //         }
-    //       : conv
-    //   )
-    // );
-  }, []);
+  const handleSelectUser = useCallback(
+    (user: IUser) => {
+      setSelectedUser(user);
+      setIsSidebarOpen(false);
+      if (socketState) {
+        socketState.emit("room:active", {
+          roomId: [currentUser.id, user.id].sort().join("-"),
+        });
+      }
+    },
+    [socketState, currentUser.id]
+  );
 
   useEffect(() => {
     if (!socketState) return;
-    socketState.on("user:online", (data) => {
-      setUsers(data.onlineUsers);
+    socketState.on("contacts:update", (data) => {
+      console.log("contacts updated", data);
+      setUsers(data.contacts);
     });
     socketState.on("user:joined", (data) => {
-      setUsers(data.onlineUsers);
+      setUsers(data.contacts);
+      // update local storage
       setItem(data.user);
-      // setCurrentUser(data.user);
+      // update current user
+      setCurrentUser(data.user);
     });
     return () => {
-      socketState.off("user:online");
+      socketState.off("contacts:update");
       socketState.off("user:joined");
     };
   }, [socketState]);
 
   const sidebar = (
     <UserList
-      users={users}
+      users={users || []}
       currentUserId={currentUser.id}
-      conversations={initialConversations}
       selectedUserId={selectedUser?.id || ""}
       onSelectUser={handleSelectUser}
     />
   );
 
+  console.log("Sidebar Re-rendered", users);
+
   return (
     <div>
+      {/* Toggle Button For mobile */}
+      {isMobile && !selectedUser && (
+        <Button
+          variant="ghost"
+          size="icon"
+          className="absolute left-4 top-4 block md:hidden"
+          onClick={() => setIsSidebarOpen(!isSidebarOpen)}
+        >
+          <Menu className="size-5" />
+        </Button>
+      )}
       {/* Desktop User List */}
       {!isMobile && !isSidebarOpen && (
         <div className="w-72 md:block hidden shrink-0 lg:w-80 transition-transform duration-300 ease-in-out transform translate-x-0">
           {sidebar}
         </div>
       )}
+
       {/* Mobile User List */}
       <Sheet
         open={isSidebarOpen && isMobile}

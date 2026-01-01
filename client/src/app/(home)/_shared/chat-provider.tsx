@@ -24,6 +24,7 @@ interface IChatContext {
   socketState: Socket<IServerToClientEvents, IClientToServerEvents> | null;
   currentUser: IUser;
   setCurrentUser: (user: IUser) => void;
+  socketError: string | null;
 }
 
 const ChatContext = createContext<IChatContext | undefined>(undefined);
@@ -44,7 +45,7 @@ export function ChatProvider({ children }: TChatProviderProps) {
     roomId: "general",
   });
   const [isSidebarOpen, setIsSidebarOpen] = useState<boolean>(false);
-  const { socket, isConnected } = useSocketIO();
+  const { socket, isConnected, error } = useSocketIO();
 
   useEffect(() => {
     if (!socket || !isConnected) return;
@@ -64,6 +65,7 @@ export function ChatProvider({ children }: TChatProviderProps) {
         socketState: socket,
         currentUser,
         setCurrentUser,
+        socketError: error,
       }}
     >
       {children}

@@ -7,6 +7,8 @@ export interface IUser {
   socketId?: string;
   lastSeen?: string;
   joinedAt?: string;
+  lastMessage?: IMessage;
+  unreadCount?: number;
 }
 export interface IReaction {
   emoji: string;
@@ -25,11 +27,12 @@ export type TMessageStatus = "sending" | "sent" | "failed";
 export interface IMessage {
   id: string;
   senderId: string;
-  receiverId: string;
+  receiverId?: string;
   roomId: string;
   content: string;
   status: TMessageStatus;
   isRead: boolean;
+  readBy: string[];
   replyTo?: IReply;
   reactions: IReaction[];
   timestamp: string;
