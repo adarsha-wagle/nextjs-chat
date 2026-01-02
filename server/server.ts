@@ -210,11 +210,6 @@ class ChatServer {
     });
 
     // Notify all other users about this user coming online
-    socket.broadcast.emit("user:status", {
-      userId: currUser.id,
-      status: "online",
-      user: currUser,
-    });
 
     // Update contacts for all other users
     this.broadcastContactsUpdate(currUser.id);
@@ -473,14 +468,6 @@ class ChatServer {
             userId,
           });
         }
-      });
-
-      // Notify all other users about status change
-      socket.broadcast.emit("user:status", {
-        userId: user.id,
-        status: "offline",
-        user: user,
-        lastSeen: user.lastSeen,
       });
 
       // Update contacts for all other users
