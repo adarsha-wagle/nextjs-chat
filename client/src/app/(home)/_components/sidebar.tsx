@@ -41,7 +41,6 @@ function Sidebar() {
   useEffect(() => {
     if (!socketState) return;
     socketState.on("contacts:update", (data) => {
-      console.log("contacts updated", data);
       setUsers(data.contacts);
     });
     socketState.on("user:joined", (data) => {

@@ -3,7 +3,7 @@ import { cn, getLocalTime } from "@/lib/utils";
 import { useInView } from "react-intersection-observer";
 
 import { MessageBubble } from "./message-bubble";
-import { IMessage } from "../_shared/chat-type";
+import { IMessage, TReactionType } from "../_shared/chat-type";
 import { useChatContext } from "../_shared/chat-provider";
 import { useChatQuery } from "../_hooks/use-chat-query";
 import { Button } from "@/components/ui/button";
@@ -64,7 +64,6 @@ function MessageList({
         if (scrollContainer && !isInitialLoad.current) {
           // Only trigger if we're actually near the top
           const isNearTop = scrollContainer.scrollTop < 200;
-          console.log("is near top", isNearTop);
           if (isNearTop) {
             previousScrollHeight.current = scrollContainer.scrollHeight;
             onLoadMore();
@@ -75,8 +74,9 @@ function MessageList({
   });
 
   const handleReact = useCallback(
-    (messageId: string, emoji: string) => {
-      reactToMessageMutation.mutate({ messageId, emoji });
+    (messageId: string, emoji: string, type: TReactionType) => {
+      console.log("message info ", messageId, emoji, type);
+      reactToMessageMutation.mutate({ messageId, emoji, type });
     },
     [reactToMessageMutation]
   );
@@ -105,14 +105,12 @@ function MessageList({
         "[data-radix-scroll-area-viewport]"
       );
 
-      console.log("scroll container", scrollContainer);
-
       if (scrollContainer) {
         const isNearBottom =
           scrollContainer.scrollHeight -
             scrollContainer.scrollTop -
             scrollContainer.clientHeight <
-          200;
+          300;
 
         // If user is near bottom, scroll to new message
         if (isNearBottom) {
@@ -138,7 +136,6 @@ function MessageList({
       const currentScrollHeight = scrollContainer.scrollHeight;
       const heightDifference =
         currentScrollHeight - previousScrollHeight.current;
-      console.log("height difference", heightDifference);
       if (heightDifference > 0) {
         scrollContainer.scrollTop += heightDifference;
       }
@@ -253,11 +250,6 @@ function MessageList({
                     message={message}
                     isOwn={message.senderId === currentUser.id}
                     showAvatar={shouldShowAvatar(group.messages, messageIndex)}
-                    senderName={
-                      message.senderId === currentUser.id
-                        ? "You"
-                        : selectedUser?.name || ""
-                    }
                     receiverId={selectedUser?.id || ""}
                     receieverAvatar={selectedUser?.avatar || ""}
                     onReact={handleReact}

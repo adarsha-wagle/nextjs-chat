@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { io, Socket, ManagerOptions, SocketOptions } from "socket.io-client";
-import { IMessage, IUser } from "../app/(home)/_shared/chat-type";
+import { IMessage, IReaction, IUser } from "../app/(home)/_shared/chat-type";
 import { API_URL } from "@/config/env";
 
 // Define your custom events interface
@@ -10,11 +10,6 @@ export interface IServerToClientEvents {
   // User events
   "user:joined": (data: { user: IUser; contacts: IUser[] }) => void;
   "contacts:update": (data: { contacts: IUser[] }) => void;
-  "user:offline": (data: {
-    userId: string;
-    username: string;
-    onlineUsers: IUser[];
-  }) => void;
 
   // Message events
   "message:sent": (data: { message: IMessage; tempId: string }) => void;
@@ -24,12 +19,12 @@ export interface IServerToClientEvents {
     userId: string;
     readBy: string[];
   }) => void;
-  "messages:read": (data: {
-    messageIds: string[];
-    userId: string;
-    username: string;
-  }) => void;
   "messages:readAll": (data: { readBy: string[] }) => void;
+  "message:reactionUpdated": (data: {
+    messageId: string;
+    reactions: IReaction[];
+    action: "add" | "remove";
+  }) => void;
 
   // Typing events
   "typing:update": (data: {
@@ -44,18 +39,19 @@ export interface IServerToClientEvents {
 }
 
 export interface IClientToServerEvents {
+  // User Events
   "user:join": (data: { user: IUser }) => void;
-  "room:active": (data: { roomId: string }) => void;
 
-  "messages:load": (data: {
-    roomId?: string;
-    page?: number;
-    limit?: number;
-  }) => void;
+  // Message Events
   "message:send": (data: { msg: Partial<IMessage>; tempId?: string }) => void;
   "message:read": (data: { messageId: string; roomId?: string }) => void;
-  "messages:read": (data: { messageIds: string[]; roomId?: string }) => void;
   "messages:readAll": (data: { roomId: string }) => void;
+  "message:reaction": (data: {
+    messageId: string;
+    emoji: string;
+    type: "add" | "remove";
+  }) => void;
+
   // Typing events
   "typing:start": (data: { roomId: string }) => void;
   "typing:stop": (data: { roomId: string }) => void;

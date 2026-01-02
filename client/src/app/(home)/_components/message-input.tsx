@@ -1,26 +1,17 @@
 import { useRef, KeyboardEvent } from "react";
-import { Send, X } from "lucide-react";
+import { Send } from "lucide-react";
+
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { EmojiPicker } from "./emoji-picker";
-import { IMessage } from "../_shared/chat-type";
 import { useChatContext } from "../_shared/chat-provider";
 
 interface MessageInputProps {
-  replyTo: IMessage | null;
   selectedUserId: string;
-  replyToSenderName?: string;
-  onCancelReply: () => void;
   onSend: (content: string) => void;
 }
 
-export function MessageInput({
-  replyTo,
-  selectedUserId,
-  replyToSenderName,
-  onCancelReply,
-  onSend,
-}: MessageInputProps) {
+export function MessageInput({ selectedUserId, onSend }: MessageInputProps) {
   // Ref for the textarea
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const { socketState, currentUser } = useChatContext();
@@ -74,28 +65,6 @@ export function MessageInput({
 
   return (
     <>
-      {/* Reply preview */}
-      {replyTo && (
-        <div className="mb-3 flex items-center justify-between rounded-lg bg-muted px-3 py-2 animate-fade-in">
-          <div className="flex-1 min-w-0">
-            <p className="text-xs font-medium text-muted-foreground">
-              Replying to {replyToSenderName}
-            </p>
-            <p className="truncate text-sm text-foreground">
-              {replyTo.content}
-            </p>
-          </div>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-6 w-6 shrink-0"
-            onClick={onCancelReply}
-          >
-            <X className="h-4 w-4" />
-          </Button>
-        </div>
-      )}
-
       <div className="flex items-end gap-2">
         <div className="relative flex-1">
           <Textarea

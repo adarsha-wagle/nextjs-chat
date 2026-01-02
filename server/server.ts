@@ -15,16 +15,12 @@ export interface IUser {
   activeRoom?: string;
 }
 
+export type TReactionType = "add" | "remove";
+
 export interface IReaction {
   emoji: string;
   userId: string;
   userName: string;
-}
-
-export interface IReply {
-  id: string;
-  content: string;
-  senderName: string;
 }
 
 type TMessageStatus = "sending" | "sent" | "failed";
@@ -39,7 +35,6 @@ export interface IMessage {
   status: TMessageStatus;
   isRead: boolean;
   readBy: string[];
-  replyTo?: IReply;
   reactions: IReaction[];
   timestamp: string;
 }
@@ -212,11 +207,22 @@ class ChatServer {
           this.handleMessageRead(socket, messageId, roomId)
       );
 
-      // socket.on(
-      //   "messages:read",
-      //   ({ messageIds, roomId }: { messageIds: string[]; roomId: string }) =>
-      //     this.handleMessagesRead(socket, messageIds, roomId)
-      // );
+      socket.on(
+        "message:reaction",
+        ({
+          messageId,
+          emoji,
+          type,
+        }: {
+          messageId: string;
+          emoji: string;
+          type: TReactionType;
+        }) => {
+          if (type === "add") this.handleReactionAdd(socket, messageId, emoji);
+          else this.handleReactionRemove(socket, messageId, emoji);
+        }
+      );
+
       socket.on("messages:readAll", ({ roomId }: { roomId: string }) =>
         this.handleAllMessagesRead(socket, roomId)
       );
@@ -320,7 +326,6 @@ class ChatServer {
       status: "sent",
       isRead: false,
       readBy: [userId], // Sender has read their own message
-      replyTo: msg.replyTo,
     };
 
     this.storage.messages.push(message);
@@ -428,24 +433,19 @@ class ChatServer {
       message.isRead = message.readBy.length >= room.participants.length;
     }
 
+    console.log(
+      "message reading data",
+      messageId,
+      userId,
+      message.readBy,
+      roomId
+    );
+
     this.io.to(roomId).emit("message:read", {
       messageId,
       userId,
       readBy: message.readBy,
     });
-
-    // Update contacts for all participants
-    // if (room) {
-    //   room.participants.forEach((participantId) => {
-    //     const participantSocket =
-    //       this.storage.users.get(participantId)?.socketId;
-    //     if (participantSocket) {
-    //       this.io.to(participantSocket).emit("contacts:update", {
-    //         contacts: this.getUserContactsWithMeta(participantId),
-    //       });
-    //     }
-    //   });
-    // }
   }
   private handleAllMessagesRead(socket: Socket, roomId: string) {
     const userId = this.storage.socketToUserId.get(socket.id);
@@ -479,39 +479,92 @@ class ChatServer {
     this.io.to(roomId).emit("messages:readAll", {
       readBy: [userId],
     });
+    if (room) {
+      room.participants.forEach((participantId) => {
+        const participantSocket =
+          this.storage.users.get(participantId)?.socketId;
+        if (participantSocket) {
+          this.io.to(participantSocket).emit("contacts:update", {
+            contacts: this.getUserContactsWithMeta(participantId),
+          });
+        }
+      });
+    }
   }
 
-  // private handleMessagesRead(
-  //   socket: Socket,
-  //   messageIds: string[],
-  //   roomId: string
-  // ) {
-  //   const userId = this.storage.socketToUserId.get(socket.id);
-  //   if (!userId) return;
+  private handleReactionAdd(socket: Socket, messageId: string, emoji: string) {
+    const userId = this.storage.socketToUserId.get(socket.id);
+    if (!userId) return;
 
-  //   messageIds.forEach((id) => {
-  //     const message = this.storage.messages.find((msg) => msg.id === id);
-  //     if (message && !message.readBy.includes(userId)) {
-  //       message.readBy.push(userId);
-  //     }
-  //   });
+    const user = this.storage.users.get(userId);
+    if (!user) return;
 
-  //   this.io.to(roomId).emit("messages:read", { messageIds, userId });
+    const message = this.storage.messages.find((msg) => msg.id === messageId);
+    if (!message) return;
 
-  //   // Update contacts
-  //   const room = this.storage.rooms.get(roomId);
-  //   if (room) {
-  //     room.participants.forEach((participantId) => {
-  //       const participantSocket =
-  //         this.storage.users.get(participantId)?.socketId;
-  //       if (participantSocket) {
-  //         this.io.to(participantSocket).emit("contacts:update", {
-  //           contacts: this.getUserContactsWithMeta(participantId),
-  //         });
-  //       }
-  //     });
-  //   }
-  // }
+    // Check if user already reacted with this emoji
+    const existingReaction = message.reactions.find(
+      (r) => r.userId === userId && r.emoji === emoji
+    );
+
+    if (existingReaction) {
+      // User already reacted with this emoji, don't add duplicate
+      return;
+    }
+
+    // Add the reaction
+    const newReaction: IReaction = {
+      emoji,
+      userId,
+      userName: user.name,
+    };
+
+    message.reactions.push(newReaction);
+
+    console.log("message reaction", message.reactions);
+
+    // Broadcast to all users in the room except the one who initiated it
+    socket.broadcast.to(message.roomId).emit("message:reactionUpdated", {
+      messageId,
+      reactions: message.reactions,
+      action: "add",
+    });
+  }
+
+  // NEW: Handle removing a reaction from a message
+  private handleReactionRemove(
+    socket: Socket,
+    messageId: string,
+    emoji: string
+  ) {
+    const userId = this.storage.socketToUserId.get(socket.id);
+    if (!userId) return;
+
+    const message = this.storage.messages.find((msg) => msg.id === messageId);
+    if (!message) return;
+
+    // Find and remove the reaction
+    const reactionIndex = message.reactions.findIndex(
+      (r) => r.userId === userId && r.emoji === emoji
+    );
+
+    if (reactionIndex === -1) {
+      // Reaction doesn't exist
+      return;
+    }
+
+    message.reactions.splice(reactionIndex, 1);
+
+    // Broadcast to all users in the room except the one who initiated it
+    socket.broadcast.to(message.roomId).emit("message:reactionUpdated", {
+      messageId,
+      reactions: message.reactions,
+      action: "add",
+    });
+    console.log(
+      `User ${userId} removed reaction ${emoji} from message ${messageId}`
+    );
+  }
 
   private handleDisconnect(socket: Socket) {
     const userId = this.storage.socketToUserId.get(socket.id);

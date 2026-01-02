@@ -17,11 +17,6 @@ export interface IReaction {
   userName: string;
 }
 
-export interface IReply {
-  id: string;
-  content: string;
-  senderName: string;
-}
 type TMessageStatus = "sending" | "sent" | "failed";
 
 export interface IMessage {
@@ -32,7 +27,6 @@ export interface IMessage {
   content: string;
   status: TMessageStatus;
   isRead: boolean;
-  replyTo?: IReply;
   reactions: IReaction[];
   timestamp: string;
 }

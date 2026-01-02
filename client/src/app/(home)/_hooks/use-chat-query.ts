@@ -3,7 +3,12 @@ import {
   useQueryClient,
   useInfiniteQuery,
 } from "@tanstack/react-query";
-import { IMessage, IConversation } from "../_shared/chat-type";
+import {
+  IMessage,
+  IConversation,
+  IReaction,
+  TReactionType,
+} from "../_shared/chat-type";
 import { useChatContext } from "../_shared/chat-provider";
 import { API_URL } from "@/config/env";
 
@@ -22,7 +27,6 @@ export const chatKeys = {
 interface SendMessageData {
   content: string;
   receiverId: string;
-  replyTo?: IMessage["replyTo"];
 }
 
 interface IOptimisticMessage extends IMessage {
@@ -102,7 +106,6 @@ export const useChatQuery = () => {
           isRead: false,
           reactions: [],
           roomId: "",
-          replyTo: data.replyTo,
           status: "sending",
           readBy: [currentUserId],
         };
@@ -137,7 +140,6 @@ export const useChatQuery = () => {
           isRead: false,
           reactions: [],
           roomId: "general",
-          replyTo: data.replyTo,
           status: "sending",
           readBy: [currentUserId],
         };
@@ -218,7 +220,8 @@ export const useChatQuery = () => {
         tempId?: string;
         isRead?: boolean;
         readBy?: string[];
-        case: "read" | "readAll" | "msgStatus";
+        case: "read" | "readAll" | "msgStatus" | "reaction";
+        reactions?: IReaction[];
       }) => {
         return { tempId, serverId, isRead };
       },
@@ -228,6 +231,7 @@ export const useChatQuery = () => {
         tempId = "",
         isRead = false,
         readBy = [],
+        reactions = [],
       }) => {
         await queryClient.cancelQueries({
           queryKey: chatKeys.messages(participantId),
@@ -261,6 +265,12 @@ export const useChatQuery = () => {
                     return {
                       ...msg,
                       readBy: [...msg.readBy, ...readBy],
+                    };
+                  } else if (case_ === "reaction" && optMsg.id === serverId) {
+                    return {
+                      ...msg,
+                      id: serverId,
+                      reactions: reactions,
                     };
                   }
                   return msg;
@@ -375,14 +385,22 @@ export const useChatQuery = () => {
       mutationFn: async ({
         messageId,
         emoji,
+        type,
       }: {
         messageId: string;
         emoji: string;
+        type: TReactionType;
       }) => {
-        return { messageId, emoji };
+        // Emit Message reaction
+        socketState?.emit("message:reaction", {
+          emoji,
+          messageId,
+          type,
+        });
+        return { messageId, emoji, type };
       },
-      onMutate: async ({ messageId, emoji }) => {
-        // Cancel any outgoing refetches to prevent race conditions
+
+      onMutate: async ({ messageId, emoji, type }) => {
         await queryClient.cancelQueries({
           queryKey: chatKeys.messages(participantId),
         });
@@ -391,11 +409,11 @@ export const useChatQuery = () => {
           chatKeys.messages(participantId)
         );
 
-        // Update cache without triggering re-fetch
         queryClient.setQueryData(
           chatKeys.messages(participantId),
           (old: any) => {
             if (!old) return old;
+
             return {
               ...old,
               pages: old.pages.map((page: MessageHistoryResponse) => ({
@@ -403,11 +421,29 @@ export const useChatQuery = () => {
                 messages: page.messages.map((msg) => {
                   if (msg.id !== messageId) return msg;
 
-                  const existingReaction = msg.reactions.find(
-                    (r) => r.userId === currentUserId && r.emoji === emoji
-                  );
+                  // ADD reaction
+                  if (type === "add") {
+                    const alreadyExists = msg.reactions.some(
+                      (r) => r.userId === currentUserId && r.emoji === emoji
+                    );
 
-                  if (existingReaction) {
+                    if (alreadyExists) return msg;
+
+                    return {
+                      ...msg,
+                      reactions: [
+                        ...msg.reactions,
+                        {
+                          emoji,
+                          userId: currentUserId,
+                          userName: "You",
+                        },
+                      ],
+                    };
+                  }
+
+                  // REMOVE reaction
+                  if (type === "remove") {
                     return {
                       ...msg,
                       reactions: msg.reactions.filter(
@@ -415,18 +451,11 @@ export const useChatQuery = () => {
                           !(r.userId === currentUserId && r.emoji === emoji)
                       ),
                     };
-                  } else {
-                    return {
-                      ...msg,
-                      reactions: [
-                        ...msg.reactions,
-                        { emoji, userId: currentUserId, userName: "You" },
-                      ],
-                    };
                   }
+
+                  return msg;
                 }),
               })),
-              // Keep pageParams intact to prevent re-fetch
               pageParams: old.pageParams,
             };
           }
@@ -434,7 +463,8 @@ export const useChatQuery = () => {
 
         return { previousData };
       },
-      onError: (err, variables, context) => {
+
+      onError: (_err, _variables, context) => {
         if (context?.previousData) {
           queryClient.setQueryData(
             chatKeys.messages(participantId),
@@ -442,9 +472,9 @@ export const useChatQuery = () => {
           );
         }
       },
-      // Don't invalidate or refetch after reaction
+
       onSettled: () => {
-        // Explicitly do nothing - prevents automatic refetch
+        // Intentionally no refetch
       },
     });
   };

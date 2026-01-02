@@ -1,18 +1,19 @@
+"use client";
+
 import { useState } from "react";
-import { Check, CheckCheck, Reply, CornerUpRight } from "lucide-react";
+import { Check, CheckCheck } from "lucide-react";
 import { currentUser } from "../_shared/data";
 import { cn, getLocalTime } from "@/lib/utils";
 import { ReactionPicker } from "./reaction-picker";
-import { IMessage } from "../_shared/chat-type";
+import { IMessage, TReactionType } from "../_shared/chat-type";
 import { Avatar, AvatarImage } from "@/components/ui/avatar";
 
 interface MessageBubbleProps {
   message: IMessage;
   isOwn: boolean;
   showAvatar: boolean;
-  senderName: string;
   receieverAvatar: string;
-  onReact: (messageId: string, emoji: string) => void;
+  onReact: (messageId: string, emoji: string, type: TReactionType) => void;
   receiverId: string;
 }
 
@@ -20,7 +21,6 @@ export function MessageBubble({
   message,
   isOwn,
   showAvatar,
-  senderName,
   receieverAvatar,
   onReact,
   receiverId,
@@ -54,7 +54,7 @@ export function MessageBubble({
           {showAvatar && (
             <img
               src={receieverAvatar}
-              alt={senderName}
+              alt="avatar"
               className="h-8 w-8 rounded-full"
             />
           )}
@@ -64,24 +64,6 @@ export function MessageBubble({
       <div
         className={cn("flex max-w-[70%] flex-col gap-1", isOwn && "items-end")}
       >
-        {/* Reply reference */}
-        {message.replyTo && (
-          <div
-            className={cn(
-              "flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs",
-              isOwn
-                ? "bg-primary/20 text-primary-foreground/70"
-                : "bg-muted text-muted-foreground"
-            )}
-          >
-            <CornerUpRight className="h-3 w-3" />
-            <span className="font-medium">{message.replyTo.senderName}</span>
-            <span className="truncate max-w-37.5">
-              {message.replyTo.content}
-            </span>
-          </div>
-        )}
-
         {/* Message bubble */}
         <div
           className={cn(
@@ -106,7 +88,7 @@ export function MessageBubble({
               {Object.entries(groupedReactions).map(([emoji, users]) => (
                 <button
                   key={emoji}
-                  onClick={() => onReact(message.id, emoji)}
+                  onClick={() => onReact(message.id, emoji, "remove")}
                   className="flex items-center gap-0.5 rounded-full bg-background border border-border px-1.5 py-0.5 text-xs shadow-sm hover:bg-accent transition-colors"
                   title={users.join(", ")}
                 >
@@ -120,6 +102,20 @@ export function MessageBubble({
               ))}
             </div>
           )}
+          {/* Action buttons */}
+          <div
+            className={cn(
+              "absolute top-0 flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100",
+              isOwn ? "right-10/12" : "left-10/12"
+            )}
+          >
+            {showReactions && (
+              <ReactionPicker
+                onReact={(emoji) => onReact(message.id, emoji, "add")}
+                existingReactions={existingUserReactions}
+              />
+            )}
+          </div>
         </div>
 
         {/* Timestamp and read receipt */}
@@ -144,29 +140,6 @@ export function MessageBubble({
             </>
           )}
         </div>
-      </div>
-
-      {/* Action buttons */}
-      <div
-        className={cn(
-          "absolute top-0 flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100",
-          isOwn ? "left-4" : "right-4"
-        )}
-      >
-        {showReactions && (
-          <ReactionPicker
-            onReact={(emoji) => onReact(message.id, emoji)}
-            existingReactions={existingUserReactions}
-          />
-        )}
-        {/* <Button
-          variant="ghost"
-          size="icon"
-          className="h-7 w-7 rounded-full"
-          onClick={() => onReply(message)}
-        >
-          <Reply className="h-4 w-4" />
-        </Button> */}
       </div>
     </div>
   );

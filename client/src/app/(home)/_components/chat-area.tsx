@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 
 import { MessageInput } from "./message-input";
 import ChatHeader from "./chat-header";
-import { IMessage, IUser } from "../_shared/chat-type";
+import { IUser } from "../_shared/chat-type";
 import MessageList from "./message-list";
 import { useChatQuery } from "../_hooks/use-chat-query";
 import { TypingIndicator } from "./typing-indicator";
@@ -23,9 +23,7 @@ export function ChatArea({
   socketState,
   currentUser,
 }: TChatAreaProps) {
-  const [replyTo, setReplyTo] = useState<IMessage | null>(null);
   const [isTyping, setIsTyping] = useState<boolean>(false);
-  const isReadAllEffectRan = useRef<boolean>(false);
   const chatQuery = useChatQuery();
 
   const {
@@ -39,23 +37,17 @@ export function ChatArea({
 
   const sendMessageMutation = chatQuery.useSendMessage(
     currentUser.id,
-    selectedUser?.id || ""
+    selectedUser.id
   );
   const updateMessageStatusMutation = chatQuery.useUpdateMessageStatus(
-    selectedUser?.id || ""
+    selectedUser.id
   );
   const addReceivedMessageMutation = chatQuery.useAddReceivedMessage();
 
   // Mark all messages as read when conversation is opened and run only once
   useEffect(() => {
-    if (
-      !selectedUser?.id ||
-      !data?.messages?.length ||
-      isReadAllEffectRan.current
-    )
-      return;
+    if (!selectedUser?.id) return;
 
-    console.warn("marking all as read");
     // Mark all messages as read when conversation is opened after some delay
     const timer = setTimeout(() => {
       socketState.emit("messages:readAll", {
@@ -63,10 +55,8 @@ export function ChatArea({
       });
     }, 300);
 
-    isReadAllEffectRan.current = true;
-
     return () => clearTimeout(timer);
-  }, [socketState, selectedUser?.id, currentUser.id, data?.messages?.length]);
+  }, [socketState, selectedUser?.id, currentUser.id]);
 
   // Listen for message sent & read confirmation
   useEffect(() => {
@@ -80,6 +70,7 @@ export function ChatArea({
     });
     // Update single message read status
     socketState.on("message:read", (data) => {
+      console.log("read data", data);
       updateMessageStatusMutation.mutate({
         serverId: data.messageId,
         isRead: true,
@@ -96,40 +87,51 @@ export function ChatArea({
       });
     });
 
+    // Listen For Reaction Change
+    socketState.on("message:reactionUpdated", (data) => {
+      console.log("hello from reaction", data);
+      updateMessageStatusMutation.mutate({
+        serverId: data.messageId,
+        reactions: data.reactions,
+        case: "reaction",
+      });
+    });
+
     return () => {
       socketState?.off("message:sent");
       socketState?.off("message:read");
       socketState?.off("messages:readAll");
+      socketState?.off("message:reactionUpdated");
     };
   }, [socketState, updateMessageStatusMutation]);
 
   // Listen for incoming message
   useEffect(() => {
     socketState.on("message:received", (data) => {
-      socketState.emit("message:read", {
-        messageId: data.message.id,
-        roomId: [data?.message.receiverId, currentUser.id].sort().join("-"),
-      });
+      // For single message Only Emit the message as read when the selected user id equals to the sender id
+      if (selectedUser.id === data.message.senderId) {
+        socketState.emit("message:read", {
+          messageId: data.message.id,
+          roomId: data.message.roomId,
+        });
+      }
       addReceivedMessageMutation.mutate(data.message);
     });
 
     return () => {
       socketState?.off("message:received");
     };
-  }, [
-    socketState,
-    addReceivedMessageMutation,
-    selectedUser?.id,
-    currentUser?.id,
-  ]);
+  }, [socketState, addReceivedMessageMutation, selectedUser.id]);
 
   // Listen For Typing Events
   useEffect(() => {
-    if (!socketState) return;
     socketState.on("typing:update", (data) => {
       console;
       setIsTyping(data.isTyping);
     });
+    return () => {
+      socketState?.off("typing:update");
+    };
   });
 
   const handleSend = (content: string) => {
@@ -137,9 +139,7 @@ export function ChatArea({
     sendMessageMutation.mutate({
       content,
       receiverId: selectedUser?.id,
-      replyTo: undefined,
     });
-    setReplyTo(null);
   };
 
   return (
@@ -164,19 +164,7 @@ export function ChatArea({
             className="bg-card -top-4 left-4 absolute"
           />
         )}
-        <MessageInput
-          replyTo={replyTo}
-          selectedUserId={selectedUser?.id}
-          replyToSenderName={
-            replyTo
-              ? replyTo.senderId === currentUser.id
-                ? "yourself"
-                : selectedUser?.name
-              : undefined
-          }
-          onCancelReply={() => setReplyTo(null)}
-          onSend={handleSend}
-        />
+        <MessageInput selectedUserId={selectedUser?.id} onSend={handleSend} />
       </div>
     </div>
   );

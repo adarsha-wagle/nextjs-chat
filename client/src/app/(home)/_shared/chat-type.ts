@@ -16,11 +16,7 @@ export interface IReaction {
   userName: string;
 }
 
-export interface IReply {
-  id: string;
-  content: string;
-  senderName: string;
-}
+export type TReactionType = "add" | "remove";
 
 export type TMessageStatus = "sending" | "sent" | "failed";
 
@@ -33,7 +29,6 @@ export interface IMessage {
   status: TMessageStatus;
   isRead: boolean;
   readBy: string[];
-  replyTo?: IReply;
   reactions: IReaction[];
   timestamp: string;
 }

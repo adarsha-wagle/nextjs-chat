@@ -21,8 +21,6 @@ function ChatHeader({ selectedUser }: TChatHeaderProps) {
     setIsSidebarOpen(!isSidebarOpen);
   };
 
-  console.log("chat header rerendered");
-
   return (
     <div className="flex items-center gap-3 border-b border-border px-4 py-3">
       {/* Sidebar Toggle Button for desktop */}
