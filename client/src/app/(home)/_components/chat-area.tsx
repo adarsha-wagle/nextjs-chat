@@ -6,7 +6,7 @@ import { Socket } from "socket.io-client";
 import {
   IClientToServerEvents,
   IServerToClientEvents,
-} from "@/hooks/use-SocketIo";
+} from "@/hooks/use-socketio";
 
 import { MessageInput } from "./message-input";
 import { ChatHeader } from "./chat-header";
@@ -23,12 +23,17 @@ type TChatAreaProps = {
   selectedUser: IUser;
   socketState: Socket<IServerToClientEvents, IClientToServerEvents>;
   currentUser: IUser;
+  emitWithQueue: <K extends keyof IClientToServerEvents>(
+    event: K,
+    data: Parameters<IClientToServerEvents[K]>[0]
+  ) => void;
 };
 
 export function ChatArea({
   selectedUser,
   socketState,
   currentUser,
+  emitWithQueue,
 }: TChatAreaProps) {
   const [isTyping, setIsTyping] = useState<boolean>(false);
   const chatQuery = useChatQuery();
@@ -53,16 +58,16 @@ export function ChatArea({
 
   // Mark all messages as read after some delay when conversation is opened
   useEffect(() => {
-    if (!selectedUser?.id) return;
+    if (!selectedUser?.id || isLoading) return;
 
     const timer = setTimeout(() => {
-      socketState.emit("messages:readAll", {
+      emitWithQueue("messages:readAll", {
         roomId: [currentUser.id, selectedUser.id].sort().join("-"),
       });
     }, 300);
 
     return () => clearTimeout(timer);
-  }, [socketState, selectedUser?.id, currentUser.id]);
+  }, [selectedUser?.id, currentUser.id, isLoading, emitWithQueue]);
 
   // Listen for message sent & read confirmation
   useEffect(() => {

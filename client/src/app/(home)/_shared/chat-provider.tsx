@@ -7,13 +7,13 @@ import {
   ReactNode,
   useEffect,
 } from "react";
+import { Socket } from "socket.io-client";
 import { IUser } from "./chat-type";
 import {
   IClientToServerEvents,
   IServerToClientEvents,
   useSocketIO,
-} from "../../../hooks/use-SocketIo";
-import { Socket } from "socket.io-client";
+} from "@/hooks/use-socketio";
 import { useLocalStorage } from "@/hooks/use-localstorage";
 
 interface IChatContext {
@@ -25,6 +25,10 @@ interface IChatContext {
   currentUser: IUser;
   setCurrentUser: (user: IUser) => void;
   socketError: string | null;
+  emitWithQueue: <K extends keyof IClientToServerEvents>(
+    event: K,
+    data: Parameters<IClientToServerEvents[K]>[0]
+  ) => void;
 }
 
 const ChatContext = createContext<IChatContext | undefined>(undefined);
@@ -45,7 +49,7 @@ export function ChatProvider({ children }: TChatProviderProps) {
     roomId: "general",
   });
   const [isSidebarOpen, setIsSidebarOpen] = useState<boolean>(false);
-  const { socket, isConnected, error } = useSocketIO();
+  const { socket, isConnected, error, emitWithQueue } = useSocketIO();
 
   useEffect(() => {
     if (!socket || !isConnected) return;
@@ -66,6 +70,7 @@ export function ChatProvider({ children }: TChatProviderProps) {
         currentUser,
         setCurrentUser,
         socketError: error,
+        emitWithQueue,
       }}
     >
       {children}

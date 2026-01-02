@@ -5,7 +5,7 @@ import { useChatContext } from "../_shared/chat-provider";
 import { ChatArea } from "./chat-area";
 
 function ChatContainer() {
-  const { selectedUser, socketState, currentUser, socketError } =
+  const { selectedUser, socketState, currentUser, socketError, emitWithQueue } =
     useChatContext();
 
   if (!selectedUser) {
@@ -48,6 +48,7 @@ function ChatContainer() {
       selectedUser={selectedUser}
       socketState={socketState}
       currentUser={currentUser}
+      emitWithQueue={emitWithQueue}
     />
   );
 }

@@ -60,7 +60,7 @@ const fetchMessagesFromServer = async (
 export const useChatQuery = () => {
   const queryClient = useQueryClient();
 
-  const { socketState } = useChatContext();
+  const { emitWithQueue } = useChatContext();
 
   // Get conversation messages
   const useConversationMessages = (
@@ -111,11 +111,16 @@ export const useChatQuery = () => {
           readBy: [currentUserId],
         };
 
-        // Emit via Socket.io
-        socketState?.emit("message:send", {
+        emitWithQueue("message:send", {
           msg: optimisticMessage,
           tempId,
         });
+
+        // // Emit via Socket.io
+        // socketState?.emit("message:send", {
+        //   msg: optimisticMessage,
+        //   tempId,
+        // });
 
         return { optimisticMessage, tempId };
       },
@@ -393,7 +398,7 @@ export const useChatQuery = () => {
         type: TReactionType;
       }) => {
         // Emit Message reaction
-        socketState?.emit("message:reaction", {
+        emitWithQueue?.("message:reaction", {
           emoji,
           messageId,
           type,
