@@ -33,9 +33,6 @@ export interface IServerToClientEvents {
     typingUsers: string[];
     userId: string;
   }) => void;
-
-  // Error
-  error: (data: { message: string }) => void;
 }
 
 export interface IClientToServerEvents {
@@ -51,6 +48,9 @@ export interface IClientToServerEvents {
     emoji: string;
     type: "add" | "remove";
   }) => void;
+
+  // Room Event
+  "room:active": (data: { roomId: string }) => void;
 
   // Typing events
   "typing:start": (data: { roomId: string }) => void;
@@ -78,7 +78,7 @@ export const useSocketIO = (
   > | null>(null);
 
   // Store initialization flag
-  const isInitialized = useRef(false);
+  const isInitialized = useRef<boolean>(false);
 
   useEffect(() => {
     // Only initialize once
@@ -137,8 +137,8 @@ export const useSocketIO = (
       setError("Failed to reconnect to server");
     });
 
+    // Cleanup function
     return () => {
-      console.log("Cleaning up socket connection");
       isInitialized.current = false;
       newSocket.close();
       socketRef.current = null;

@@ -5,6 +5,7 @@ type TKey = "userInfo";
 export const useLocalStorage = (key: TKey) => {
   const setItem = (value: unknown) => {
     try {
+      if (typeof window === "undefined") return;
       localStorage.setItem(key, JSON.stringify(value));
     } catch (error) {
       console.log(error);
@@ -13,6 +14,7 @@ export const useLocalStorage = (key: TKey) => {
 
   const getItem = () => {
     try {
+      if (typeof window === "undefined") return undefined;
       const item = localStorage.getItem(key);
       return item ? JSON.parse(item) : undefined;
     } catch (error) {
@@ -23,6 +25,7 @@ export const useLocalStorage = (key: TKey) => {
 
   const removeItem = () => {
     try {
+      if (typeof window === "undefined") return;
       localStorage.removeItem(key);
     } catch (error) {
       console.log(error);

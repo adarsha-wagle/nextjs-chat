@@ -1,3 +1,5 @@
+"use client";
+
 import {
   useMutation,
   useQueryClient,
@@ -20,7 +22,6 @@ export const chatKeys = {
     [...chatKeys.conversations(), participantId] as const,
   messages: (participantId: string) =>
     [...chatKeys.conversation(participantId), "messages"] as const,
-  onlineUsers: () => [...chatKeys.all, "onlineUsers"] as const,
 };
 
 // Types

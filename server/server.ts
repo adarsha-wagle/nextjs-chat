@@ -112,49 +112,6 @@ class ChatServer {
       const limit = this.asNumber(req.query.limit, 50);
       res.json(this.getMessageHistory(roomId, page, limit));
     });
-
-    // Get all users
-    this.app.get("/api/users", (_req: Request, res: Response) => {
-      const allUsers = Array.from(this.storage.users.values());
-      res.json({ users: allUsers, count: allUsers.length });
-    });
-
-    // Get all users with unread counts for a specific user
-    this.app.get(
-      "/api/users/:userId/contacts",
-      (req: Request, res: Response) => {
-        const userId = req.params.userId;
-        const contacts = this.getUserContactsWithMeta(userId);
-        res.json({ contacts });
-      }
-    );
-
-    // Get stats
-    this.app.get("/api/stats", (_req: Request, res: Response) => {
-      const allUsers = Array.from(this.storage.users.values());
-      const onlineCount = allUsers.filter((u) => u.status === "online").length;
-
-      res.json({
-        totalMessages: this.storage.messages.length,
-        onlineUsers: onlineCount,
-        totalUsers: this.storage.users.size,
-        totalRooms: this.storage.rooms.size,
-      });
-    });
-
-    // Get rooms for a user
-    this.app.get("/api/rooms/:userId", (req: Request, res: Response) => {
-      const userId = req.params.userId;
-      const rooms = this.getUserRooms(userId);
-      res.json({ rooms });
-    });
-
-    // Clear messages (for testing)
-    this.app.delete("/api/messages", (_req: Request, res: Response) => {
-      this.storage.messages = [];
-      this.storage.messageIdCounter = 1;
-      res.json({ message: "All messages cleared" });
-    });
   }
 
   private configureSocket() {
@@ -171,17 +128,6 @@ class ChatServer {
           this.handleMessageSend(socket, msg, tempId)
       );
 
-      socket.on(
-        "group:create",
-        ({
-          name,
-          participantIds,
-        }: {
-          name: string;
-          participantIds: string[];
-        }) => this.handleGroupCreate(socket, name, participantIds)
-      );
-
       socket.on("room:active", ({ roomId }: { roomId: string }) => {
         const userId = this.storage.socketToUserId.get(socket.id);
 
@@ -189,7 +135,6 @@ class ChatServer {
 
         const user = this.storage.users.get(userId);
         if (!user) return;
-        console.log("active room", roomId);
         user.activeRoom = roomId;
       });
 
@@ -353,42 +298,6 @@ class ChatServer {
         }
       });
     }
-  }
-
-  private handleGroupCreate(
-    socket: Socket,
-    name: string,
-    participantIds: string[]
-  ) {
-    const userId = this.storage.socketToUserId.get(socket.id);
-    if (!userId) return;
-
-    const roomId = `group_${Date.now()}_${Math.random()
-      .toString(36)
-      .substr(2, 9)}`;
-    const participants = [userId, ...participantIds];
-
-    const room: IRoom = {
-      id: roomId,
-      type: "group",
-      name: name,
-      participants: participants,
-      createdBy: userId,
-      createdAt: new Date().toISOString(),
-    };
-
-    this.storage.rooms.set(roomId, room);
-
-    // Add all participants to the room
-    participants.forEach((participantId) => {
-      const participantSocket = this.storage.users.get(participantId)?.socketId;
-      if (participantSocket) {
-        this.io.sockets.sockets.get(participantSocket)?.join(roomId);
-      }
-    });
-
-    // Notify all participants
-    this.io.to(roomId).emit("group:created", { room });
   }
 
   private handleTyping(socket: Socket, roomId: string, isTyping: boolean) {
@@ -712,25 +621,6 @@ class ChatServer {
     });
 
     return contacts;
-  }
-
-  private getUserRooms(userId: string) {
-    const rooms: any[] = [];
-
-    this.storage.rooms.forEach((room) => {
-      if (room.participants.includes(userId)) {
-        const lastMessage = this.getLastMessageForRoom(room.id);
-        const unreadCount = this.getUnreadCount(userId, room.id);
-
-        rooms.push({
-          ...room,
-          lastMessage,
-          unreadCount,
-        });
-      }
-    });
-
-    return rooms;
   }
 
   private asString(value: unknown): string | undefined {

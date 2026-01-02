@@ -1,14 +1,14 @@
 "use client";
 
-import { memo } from "react";
+import { Menu } from "lucide-react";
 
 import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { Menu } from "lucide-react";
+import { getTimeAgo } from "@/lib/utils";
+
 import { IUser } from "../_shared/chat-type";
 import { useChatContext } from "../_shared/chat-provider";
-import { getTimeAgo } from "@/lib/utils";
 
 type TChatHeaderProps = {
   selectedUser: IUser;
@@ -52,4 +52,4 @@ function ChatHeader({ selectedUser }: TChatHeaderProps) {
   );
 }
 
-export default memo(ChatHeader);
+export { ChatHeader };

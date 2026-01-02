@@ -1,3 +1,5 @@
+"use client";
+
 import { cn } from "@/lib/utils";
 import { useChatContext } from "../_shared/chat-provider";
 import { ChatArea } from "./chat-area";

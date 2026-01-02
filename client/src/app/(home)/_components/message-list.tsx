@@ -1,14 +1,17 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { cn, getLocalTime } from "@/lib/utils";
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef } from "react";
+import { ArrowDown, Loader2 } from "lucide-react";
 import { useInView } from "react-intersection-observer";
 
-import { MessageBubble } from "./message-bubble";
-import { IMessage, TReactionType } from "../_shared/chat-type";
-import { useChatContext } from "../_shared/chat-provider";
-import { useChatQuery } from "../_hooks/use-chat-query";
-import { Button } from "@/components/ui/button";
-import { ArrowDown, Loader2 } from "lucide-react";
+import { cn, getLocalTime } from "@/lib/utils";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { Button } from "@/components/ui/button";
+import { MessageBubble } from "./message-bubble";
+
+import { IMessage, IUser, TReactionType } from "../_shared/chat-type";
+import { useChatQuery } from "../_hooks/use-chat-query";
+import { useMessageScroll } from "../_hooks/use-message-scroll";
 
 type TMessageListProps = {
   messages: IMessage[];
@@ -16,6 +19,8 @@ type TMessageListProps = {
   hasMore?: boolean;
   isFetchingMore?: boolean;
   onLoadMore?: () => void;
+  selectedUser: IUser;
+  currentUser: IUser;
 };
 
 const shouldShowAvatar = (messages: IMessage[], index: number) => {
@@ -29,22 +34,48 @@ const shouldShowAvatar = (messages: IMessage[], index: number) => {
   return timeDiff > 5 * 60 * 1000;
 };
 
+const groupMessages = (messages: IMessage[]) => {
+  const groups: { date: string; messages: IMessage[] }[] = [];
+  let currentDate = "";
+
+  const sortedMessages = [...messages].sort(
+    (a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime()
+  );
+
+  sortedMessages.forEach((message) => {
+    const messageDate = getLocalTime(message.timestamp);
+
+    if (messageDate !== currentDate) {
+      currentDate = messageDate;
+      groups.push({ date: messageDate, messages: [message] });
+    } else {
+      groups[groups.length - 1].messages.push(message);
+    }
+  });
+
+  return groups;
+};
+
 function MessageList({
   messages,
   isLoading,
   hasMore,
   isFetchingMore,
   onLoadMore,
+  selectedUser,
+  currentUser,
 }: TMessageListProps) {
-  const bottomRef = useRef<HTMLDivElement>(null);
-  const scrollAreaRef = useRef<HTMLDivElement>(null);
-  const [showScrollButton, setShowScrollButton] = useState<boolean>(false);
-  const previousScrollHeight = useRef(0);
-  const isInitialLoad = useRef(true);
-  const lastMessageCount = useRef(0);
-
-  const { selectedUser, currentUser } = useChatContext();
   const chatQuery = useChatQuery();
+  const isInitialLoadRef = useRef<boolean>(true);
+
+  // Use custom scroll hook
+  const {
+    bottomRef,
+    scrollAreaRef,
+    scrollToBottom,
+    showScrollButton,
+    handleScroll,
+  } = useMessageScroll({ messages, isFetchingMore });
 
   const reactToMessageMutation = chatQuery.useReactToMessage(
     selectedUser?.id || "",
@@ -61,11 +92,10 @@ function MessageList({
           "[data-radix-scroll-area-viewport]"
         ) as HTMLElement;
 
-        if (scrollContainer && !isInitialLoad.current) {
+        if (scrollContainer && !isInitialLoadRef.current) {
           // Only trigger if we're actually near the top
           const isNearTop = scrollContainer.scrollTop < 200;
           if (isNearTop) {
-            previousScrollHeight.current = scrollContainer.scrollHeight;
             onLoadMore();
           }
         }
@@ -75,105 +105,21 @@ function MessageList({
 
   const handleReact = useCallback(
     (messageId: string, emoji: string, type: TReactionType) => {
-      console.log("message info ", messageId, emoji, type);
       reactToMessageMutation.mutate({ messageId, emoji, type });
     },
     [reactToMessageMutation]
   );
 
-  const scrollToBottom = useCallback((behavior: ScrollBehavior = "smooth") => {
-    bottomRef.current?.scrollIntoView({ behavior });
-  }, []);
+  const messageGroups = useMemo(() => groupMessages(messages), [messages]);
 
-  // Auto-scroll to bottom on first load or when new messages arrive
   useEffect(() => {
-    if (messages.length === 0) return;
-
-    // Initial load - scroll instantly to bottom
-    if (isInitialLoad.current) {
-      setTimeout(() => {
-        scrollToBottom("smooth");
-        isInitialLoad.current = false;
-      }, 100);
-      lastMessageCount.current = messages.length;
-      return;
+    if (isInitialLoadRef.current && messages.length > 0) {
+      const timer = setTimeout(() => {
+        isInitialLoadRef.current = false;
+      }, 300);
+      return () => clearTimeout(timer);
     }
-
-    // New message arrived - only scroll if user is near bottom
-    if (messages.length > lastMessageCount.current) {
-      const scrollContainer = scrollAreaRef.current?.querySelector(
-        "[data-radix-scroll-area-viewport]"
-      );
-
-      if (scrollContainer) {
-        const isNearBottom =
-          scrollContainer.scrollHeight -
-            scrollContainer.scrollTop -
-            scrollContainer.clientHeight <
-          300;
-
-        // If user is near bottom, scroll to new message
-        if (isNearBottom) {
-          setTimeout(() => scrollToBottom("smooth"), 100);
-        }
-      }
-
-      lastMessageCount.current = messages.length;
-    }
-  }, [messages.length, scrollToBottom]);
-
-  // Maintain scroll position after loading more messages
-  useEffect(() => {
-    if (!isFetchingMore) return;
-
-    const scrollContainer = scrollAreaRef.current?.querySelector(
-      "[data-radix-scroll-area-viewport]"
-    );
-    if (!scrollContainer) return;
-
-    // Use requestAnimationFrame to ensure DOM has updated
-    requestAnimationFrame(() => {
-      const currentScrollHeight = scrollContainer.scrollHeight;
-      const heightDifference =
-        currentScrollHeight - previousScrollHeight.current;
-      if (heightDifference > 0) {
-        scrollContainer.scrollTop += heightDifference;
-      }
-    });
-  }, [isFetchingMore, messages.length]);
-
-  const groupMessages = (messages: IMessage[]) => {
-    const groups: { date: string; messages: IMessage[] }[] = [];
-    let currentDate = "";
-
-    const sortedMessages = [...messages].sort(
-      (a, b) =>
-        new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime()
-    );
-
-    sortedMessages.forEach((message) => {
-      const messageDate = getLocalTime(message.timestamp);
-
-      if (messageDate !== currentDate) {
-        currentDate = messageDate;
-        groups.push({ date: messageDate, messages: [message] });
-      } else {
-        groups[groups.length - 1].messages.push(message);
-      }
-    });
-
-    return groups;
-  };
-
-  const handleScroll = (e: React.UIEvent<HTMLDivElement>) => {
-    const target = e.target as HTMLDivElement;
-    const isNearBottom =
-      target.scrollHeight - target.scrollTop - target.clientHeight < 600;
-
-    setShowScrollButton(!isNearBottom);
-  };
-
-  const messageGroups = groupMessages(messages);
+  }, [messages.length]);
 
   if (isLoading && messages.length === 0) {
     return (
@@ -253,6 +199,7 @@ function MessageList({
                     receiverId={selectedUser?.id || ""}
                     receieverAvatar={selectedUser?.avatar || ""}
                     onReact={handleReact}
+                    currentUserId={currentUser.id}
                   />
                 </div>
               ))}
@@ -277,4 +224,4 @@ function MessageList({
   );
 }
 
-export default MessageList;
+export { MessageList };

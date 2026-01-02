@@ -29,6 +29,7 @@ function Sidebar() {
     (user: IUser) => {
       setSelectedUser(user);
       setIsSidebarOpen(false);
+      // Emit Active room
       if (socketState) {
         socketState.emit("room:active", {
           roomId: [currentUser.id, user.id].sort().join("-"),
@@ -64,8 +65,6 @@ function Sidebar() {
       onSelectUser={handleSelectUser}
     />
   );
-
-  console.log("Sidebar Re-rendered", users);
 
   return (
     <div>

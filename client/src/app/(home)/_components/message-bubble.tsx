@@ -2,11 +2,11 @@
 
 import { useState } from "react";
 import { Check, CheckCheck } from "lucide-react";
-import { currentUser } from "../_shared/data";
+
+import { Avatar, AvatarImage } from "@/components/ui/avatar";
 import { cn, getLocalTime } from "@/lib/utils";
 import { ReactionPicker } from "./reaction-picker";
 import { IMessage, TReactionType } from "../_shared/chat-type";
-import { Avatar, AvatarImage } from "@/components/ui/avatar";
 
 interface MessageBubbleProps {
   message: IMessage;
@@ -15,6 +15,7 @@ interface MessageBubbleProps {
   receieverAvatar: string;
   onReact: (messageId: string, emoji: string, type: TReactionType) => void;
   receiverId: string;
+  currentUserId: string;
 }
 
 export function MessageBubble({
@@ -24,6 +25,7 @@ export function MessageBubble({
   receieverAvatar,
   onReact,
   receiverId,
+  currentUserId,
 }: MessageBubbleProps) {
   const [showReactions, setShowReactions] = useState(false);
 
@@ -36,7 +38,7 @@ export function MessageBubble({
   }, {} as Record<string, string[]>);
 
   const existingUserReactions = message.reactions
-    .filter((r) => r.userId === currentUser.id)
+    .filter((r) => r.userId === currentUserId)
     .map((r) => r.emoji);
 
   return (

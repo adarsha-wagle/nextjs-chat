@@ -1,3 +1,5 @@
+"use client";
+
 import { quickReactions } from "../_shared/data";
 import { cn } from "@/lib/utils";
 
