@@ -281,11 +281,8 @@ class ChatServer {
     // Emit to others in room
     socket.to(roomId).emit("message:received", { message });
 
-    console.log("handle message send func");
-
     // Update contacts for all participants
     const room = this.storage.rooms.get(roomId);
-    console.log("room", room);
     if (room) {
       room.participants.forEach((participantId) => {
         const participantSocket =
@@ -342,14 +339,6 @@ class ChatServer {
       message.isRead = message.readBy.length >= room.participants.length;
     }
 
-    console.log(
-      "message reading data",
-      messageId,
-      userId,
-      message.readBy,
-      roomId
-    );
-
     this.io.to(roomId).emit("message:read", {
       messageId,
       userId,
@@ -359,13 +348,9 @@ class ChatServer {
   private handleAllMessagesRead(socket: Socket, roomId: string) {
     const userId = this.storage.socketToUserId.get(socket.id);
     if (!userId) return;
-    console.log("reading all", roomId);
 
     const room = this.storage.rooms.get(roomId);
-    console.log("got room?", room);
     if (!room) return;
-
-    console.log("before changing", this.storage.messages);
 
     this.storage.messages.forEach((message) => {
       if (
@@ -381,8 +366,6 @@ class ChatServer {
         }
       }
     });
-
-    console.log("before emitting", this.storage.messages);
 
     // Notify room
     this.io.to(roomId).emit("messages:readAll", {
@@ -430,8 +413,6 @@ class ChatServer {
 
     message.reactions.push(newReaction);
 
-    console.log("message reaction", message.reactions);
-
     // Broadcast to all users in the room except the one who initiated it
     socket.broadcast.to(message.roomId).emit("message:reactionUpdated", {
       messageId,
@@ -470,9 +451,6 @@ class ChatServer {
       reactions: message.reactions,
       action: "add",
     });
-    console.log(
-      `User ${userId} removed reaction ${emoji} from message ${messageId}`
-    );
   }
 
   private handleDisconnect(socket: Socket) {
@@ -507,8 +485,6 @@ class ChatServer {
 
       // Update contacts for all other users
       this.broadcastContactsUpdate(userId);
-
-      console.log(`${user.name} disconnected`);
     }
 
     this.storage.socketToUserId.delete(socket.id);
@@ -551,8 +527,6 @@ class ChatServer {
     const user = this.storage.users.get(userId);
     if (!user) return 0;
 
-    console.log("roomd id", roomId);
-
     // If user is currently in this room, no unread count
     if (user.activeRoom === roomId) return 0;
 
@@ -589,8 +563,6 @@ class ChatServer {
         const privateRoomId = this.getPrivateRoomId(userId, user.id);
         const lastMessage = this.getLastMessageForRoom(privateRoomId);
         const unreadCount = this.getUnreadCount(userId, privateRoomId);
-
-        console.log("unread count", unreadCount);
 
         contacts.push({
           ...user,
@@ -644,7 +616,7 @@ class ChatServer {
 
   public start() {
     this.server.listen(this.port, "0.0.0.0", () => {
-      console.log(`🚀 Chat Server running on port ${this.port}`);
+      console.log(`chat server running on port ${this.port}`);
     });
 
     process.on("SIGTERM", () => {
